@@ -141,6 +141,30 @@ export const COUNTER_POS = {
   faixa: "Numa faixa embaixo da carta"
 };
 
+/** Who besides the GM starts and ends (passes) turns. */
+export const TURN_MODES = {
+  nao: "Só o mestre",
+  proprio: "Cada jogador, com o próprio personagem",
+  grupo: "Os jogadores, com qualquer membro do grupo"
+};
+
+/** Screen shown to everybody when the GM ends a battle (ending.mjs). */
+export const ENDINGS = {
+  auto: "Automática (pelo resultado)",
+  vitoria: "Vitória (tela de JRPG)",
+  derrota: "Derrota",
+  fuga: "Fuga do grupo",
+  faixa: "Só uma faixa \"Fim da batalha\"",
+  nenhuma: "Nada (encerra direto)"
+};
+
+/** Look of the ending screen: the battle's own layout, side-view windows or cards. */
+export const ENDING_LOOKS = {
+  batalha: "Igual à batalha",
+  janelas: "Janelas de JRPG (visão lateral)",
+  cartas: "Cartas (mesa)"
+};
+
 export const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, c => (
   { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
 ));

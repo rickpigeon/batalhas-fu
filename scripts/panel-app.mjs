@@ -30,6 +30,9 @@ import {
 import { describe, getLog, logEvent, onLog } from "./log.mjs";
 import { damageHookActive } from "./fu-bridge.mjs";
 import { TurnControlApp } from "./turn-app.mjs";
+import { ENDINGS, ENDING_LOOKS } from "./constants.mjs";
+import { blitzXP, loadEndingOptions, normalizeEnding, previewEnding, saveEndingOptions } from "./ending.mjs";
+import { combatInfo } from "./fu-data.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const APP_ID = `${MODULE_ID}-painel`;
@@ -93,6 +96,7 @@ export class BattlePanel extends ApplicationV2 {
   constructor(options = {}) {
     super(options);
     this.draft = loadLastSetup();
+    this.endOpts = loadEndingOptions(); /* ending screen options (Batalha atual) */
     this.party = null; /* [{ key, ref, name, img, on }] built on first render */
     this.foes = []; /* [{ key, ref, name, img, qty }] */
     this.tab = "nova";
@@ -118,6 +122,7 @@ export class BattlePanel extends ApplicationV2 {
       this.root.addEventListener("change", guard(ev => this.onChange(ev), "painel"));
       this.root.addEventListener("input", ev => {
         if ( ev.target.matches("input[type=range]") ) this.onChange(ev);
+        else if ( ev.target.dataset?.end ) this.onEndOption(ev.target, false);
       });
       const drop = this.root.querySelector(".bfu-foes");
       drop.addEventListener("dragover", ev => ev.preventDefault());
@@ -493,6 +498,7 @@ export class BattlePanel extends ApplicationV2 {
     }
     if ( el.dataset.bg ) return;
     if ( el.dataset.live ) return this.onLiveCards(el);
+    if ( el.dataset.end ) return this.onEndOption(el, true);
     if ( this.tab !== "nova" || !el.name ) return;
     const d = { ...this.draft };
     if ( el.name.startsWith("cardInfo.") ) d.cardInfo = { ...d.cardInfo, [el.name.slice(9)]: el.checked };
@@ -734,6 +740,11 @@ export class BattlePanel extends ApplicationV2 {
       }
       case "end":
         return this.end();
+      case "previewEnding": {
+        if ( this.endOpts.kind === "nenhuma" ) return ui.notifications.info(`${MODULE_TITLE}: com "Nada", a batalha encerra direto, sem tela.`);
+        if ( !previewEnding(this.endOpts) ) return ui.notifications.info(`${MODULE_TITLE}: não há batalha para mostrar.`);
+        return null;
+      }
       case "goto": {
         const scene = game.scenes.get(getBattle().sceneId);
         return scene?.view();
@@ -826,13 +837,54 @@ export class BattlePanel extends ApplicationV2 {
           </div>
         </div>
       </div>
-      <fieldset class="bfu-end">
+      <fieldset class="bfu-end" data-kind="${this.endOpts.kind}">
         <legend>Encerrar a batalha</legend>
+        ${this.endingHTML(b, combat)}
+        <hr>
         <label class="bfu-check"><input type="checkbox" name="giveBack" checked> Devolver PV, PM e efeitos aos tokens de origem (NPCs não vinculados)</label>
         <label class="bfu-check"><input type="checkbox" name="back" checked> Voltar todos para a cena anterior</label>
         <label class="bfu-check"><input type="checkbox" name="deleteScene"> Apagar a cena da batalha</label>
         <button type="button" class="bfu-danger" data-act="end"><i class="fa-solid fa-flag-checkered"></i> Encerrar batalha</button>
       </fieldset>`;
+  }
+
+  /** Options of the screen shown to everybody when the battle ends (ending.mjs). */
+  endingHTML(b, combat) {
+    const o = this.endOpts;
+    const layout = LAYOUTS[b.setup.layout]?.label ?? "";
+    const round = combatInfo(combat)?.started ? combat.round : 0;
+    const looks = Object.entries(ENDING_LOOKS).map(([k, l]) => `<option value="${k}"${o.look === k ? " selected" : ""}>${escapeHTML(k === "batalha" ? `${l} (${layout})` : l)}</option>`).join("");
+    const kinds = Object.entries(ENDINGS).map(([k, l]) => `<option value="${k}"${o.kind === k ? " selected" : ""}>${escapeHTML(l)}</option>`).join("");
+    const val = v => escapeHTML(v ?? "");
+    return `<div class="bfu-end-grid">
+        <label>Tela para todos <select name="kind" data-end="1">${kinds}</select></label>
+        <label>Visual <select name="look" data-end="1">${looks}</select></label>
+      </div>
+      <div class="bfu-end-rewards">
+        <label>EXP <input type="number" name="xp" min="0" step="1" data-end="1" value="${val(o.xp)}" placeholder="não mostrar"${o.blitz ? " disabled" : ""}></label>
+        <label class="bfu-check" title="Livro Básico p. 230: depois de uma batalha em que todos os inimigos fugiram ou ficaram com 0 PV, cada participante ganha 5 EXP menos as rodadas já transcorridas.">
+          <input type="checkbox" name="blitz" data-end="1"${o.blitz ? " checked" : ""}> Regra Blitz (LB p. 230)${round ? `: ${blitzXP(round)} EXP na rodada ${round}` : ""}</label>
+        <label>Zenit <input type="number" name="zenit" min="0" step="1" data-end="1" value="${val(o.zenit)}" placeholder="não mostrar"></label>
+        <label>Itens <input type="text" name="items" data-end="1" value="${val(o.items)}" placeholder="Poção; Éter; Chave de bronze"></label>
+        <label>Frase <input type="text" name="note" data-end="1" value="${val(o.note)}" placeholder="a frase padrão da tela"></label>
+        <label class="bfu-check"><input type="checkbox" name="apply" data-end="1"${o.apply ? " checked" : ""}> Somar a EXP e o zenit (de cada um) nas fichas dos personagens</label>
+      </div>
+      <div class="bfu-checkrow">
+        <label class="bfu-check"><input type="checkbox" name="fanfare" data-end="1"${o.fanfare ? " checked" : ""}> Fanfarra</label>
+        <label class="bfu-check"><input type="checkbox" name="wait" data-end="1"${o.wait ? " checked" : ""}> Esperar eu clicar em Continuar (desligado: some sozinha em 12 s)</label>
+      </div>
+      <div class="bfu-btnrow"><button type="button" data-act="previewEnding"><i class="fa-solid fa-eye"></i> Prévia da tela (só para você)</button></div>`;
+  }
+
+  onEndOption(el, commit) {
+    const o = { ...this.endOpts, [el.name]: el.type === "checkbox" ? el.checked : el.value };
+    this.endOpts = normalizeEnding(o);
+    saveEndingOptions(this.endOpts);
+    if ( !commit ) return;
+    const box = el.closest(".bfu-end");
+    if ( box ) box.dataset.kind = this.endOpts.kind;
+    const xp = box?.querySelector('input[name="xp"]');
+    if ( xp ) xp.disabled = this.endOpts.blitz;
   }
 
   /** Counters on the table cards, changed live during the battle. */
@@ -859,8 +911,14 @@ export class BattlePanel extends ApplicationV2 {
     const opt = name => Boolean(pane.querySelector(`input[name="${name}"]`)?.checked);
     this.busy = true;
     try {
-      const res = await endBattle({ giveBack: opt("giveBack"), back: opt("back"), deleteScene: opt("deleteScene"), onStatus: text => this.status(text) });
-      ui.notifications.info(`${MODULE_TITLE}: batalha encerrada${res.returned ? ` (${res.returned} token(s) atualizados na cena de origem)` : ""}.`);
+      const res = await endBattle({
+        giveBack: opt("giveBack"), back: opt("back"), deleteScene: opt("deleteScene"), ending: this.endOpts, onStatus: text => this.status(text)
+      });
+      const notes = [
+        res.returned ? `${res.returned} token(s) atualizados na cena de origem` : "",
+        res.rewarded ? `EXP/zenit somados em ${res.rewarded} ficha(s)` : ""
+      ].filter(Boolean).join("; ");
+      ui.notifications.info(`${MODULE_TITLE}: batalha encerrada${notes ? ` (${notes})` : ""}.`);
     } finally {
       this.busy = false;
       this.status("");

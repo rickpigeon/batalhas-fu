@@ -21,6 +21,7 @@ import {
 import { normalizeClimate, startingClimate } from "./climate.mjs";
 import { hideTurnMarker } from "./fx.mjs";
 import { drawCover, fittedBackground } from "./library.mjs";
+import { applyRewards, buildEnding, normalizeEnding, playEndingForAll } from "./ending.mjs";
 
 const SceneCls = () => foundry.documents?.Scene?.implementation ?? CONFIG.Scene.documentClass;
 const CombatCls = () => foundry.documents?.Combat?.implementation ?? CONFIG.Combat.documentClass;
@@ -321,13 +322,27 @@ export async function addToBattle(refs, side) {
 
 /**
  * @param {object} opts  giveBack (HP/MP/effects to the source tokens), back (previous scene),
- *                       deleteScene, onStatus
+ *                       deleteScene, onStatus, ending (screen for everybody before leaving:
+ *                       { kind, look, blitz, xp, zenit, items, note, apply, fanfare, wait }, see ending.mjs)
  */
-export async function endBattle({ giveBack = true, back = true, deleteScene = false, onStatus = () => null } = {}) {
+export async function endBattle({ giveBack = true, back = true, deleteScene = false, onStatus = () => null, ending = null } = {}) {
   if ( !isGM() ) throw new Error("só o mestre encerra batalhas");
   const state = getBattle();
   const scene = game.scenes.get(state.sceneId);
-  let returned = 0;
+  let returned = 0, rewarded = 0;
+  /* the ending screen is drawn while the battle (combat, tokens, HP) still exists */
+  const endOpts = ending ? normalizeEnding(ending) : null;
+  if ( scene && endOpts && endOpts.kind !== "nenhuma" ) {
+    const payload = buildEnding(endOpts, { scene });
+    if ( payload ) {
+      if ( endOpts.apply ) {
+        onStatus("Somando EXP e zenit nas fichas…");
+        rewarded = await applyRewards(payload);
+      }
+      onStatus(payload.kind === "faixa" || !endOpts.wait ? "Tela de encerramento…" : "Tela de encerramento: clique em Continuar quando quiser.");
+      await playEndingForAll(payload);
+    }
+  }
   if ( scene && giveBack ) {
     onStatus("Devolvendo PV e PM aos tokens de origem…");
     for ( const t of scene.tokens ) {
@@ -357,7 +372,7 @@ export async function endBattle({ giveBack = true, back = true, deleteScene = fa
     await scene.delete();
   }
   await setBattle({ active: false });
-  return { returned };
+  return { returned, rewarded };
 }
 
 /** Replay the opening on every screen showing the battle (kind: an opening, "sorteada", or the battle's own). */

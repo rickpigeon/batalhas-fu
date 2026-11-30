@@ -19,7 +19,7 @@ import { factionOfToken, portraitOf } from "./fu-data.mjs";
 import { canSeeHud, flagOf, layer, overlay, tokenRect } from "./overlay.mjs";
 import { climateOf } from "./climate.mjs";
 
-const BACKS = {
+export const BACKS = {
   planicie: ["#2f5a2c", "#d9c27a"], floresta: ["#1e4a2e", "#c9d98a"], deserto: ["#7a3f1c", "#f2cf7a"],
   neve: ["#2c4a73", "#e6f2ff"], vulcao: ["#4a1210", "#ff9a4a"], litoral: ["#15506a", "#f2deaa"],
   caverna: ["#26253a", "#a9b4ff"], pantano: ["#33401f", "#c9c27a"], ruinas: ["#3f3352", "#e0c88a"]

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.4.0
+
+Turnos pelos jogadores:
+- Nova configuração **Jogadores começam e passam os turnos**: só o mestre, cada jogador com o próprio personagem (padrão) ou qualquer membro do grupo.
+- Na vez do grupo, os retratos que o jogador pode usar brilham e a barra mostra **Agir: Nome**; durante o turno, **Passar a vez**. O pedido vai ao mestre conectado (`CONFIG.queries["batalhas-fu.turno"]`), que confere de novo e chama o `startTurn`/`endTurn` do sistema.
+- Com a batalha animada escondida dos jogadores, os mesmos botões aparecem numa pílula embaixo da tela.
+- Atalho de teclado **Começar ou passar a vez (batalha)** (sem tecla por padrão) e `api.passarVez()`.
+
+Tela de encerramento:
+- Ao encerrar, o mestre escolhe o que todos veem: **automática**, **vitória** (tela de JRPG), **derrota**, **fuga do grupo**, **só uma faixa** ou **nada**.
+- Dois visuais, para os dois layouts: **janelas de JRPG** (campo/visão lateral) e **cartas** (mesa: as cartas do grupo são distribuídas viradas e reveladas). Por padrão segue o layout da batalha.
+- Grupo com PV, PM, nível e barra de EXP (de antes para depois, com "Nível pronto!" a partir de 10), inimigos derrotados, espólios (EXP, zenit, itens) e frase própria.
+- EXP opcional pela **regra Blitz** (Livro Básico p. 230) e opção de somar EXP e zenit nas fichas dos personagens.
+- Fanfarra sintetizada, partículas por tipo de tela, **Continuar** do mestre (os jogadores veem "Aguardando o mestre…") ou fechamento sozinho em 12 s.
+- **Prévia da tela** no painel, `api.encerramento()`, `api.previaEncerramento()` e a opção `ending` em `api.end()`.
+- A janela de turnos ganhou o botão **Encerrar a batalha**, que vira **Vitória! Encerrar a batalha…** quando todos os inimigos caem.
+
 ## 1.3.0
 
 - **Feno rolando** nos climas (grupo Vento e areia): bolas de feno que rolam e quicam pelo chão, com sombra e poeira ao cair, seguindo a direção do vento. Também entrou na combinação "Tormenta no deserto".

@@ -117,6 +117,12 @@ export class TurnControlApp extends ApplicationV2 {
       else if ( info.outOfTurns ) buttons += `<button type="button" class="bfu-t-main" data-t="round"><i class="fa-solid fa-forward"></i> Próxima rodada</button>`;
       else buttons += `<button type="button" class="bfu-t-main" data-t="next" title="Começa o turno do primeiro disponível do lado da vez"><i class="fa-solid fa-play"></i> Começar o próximo</button>`;
       if ( info.started && !info.outOfTurns ) buttons += `<button type="button" data-t="round" title="Pular para a próxima rodada"><i class="fa-solid fa-forward"></i></button>`;
+      /* every foe down: the next step is the ending screen */
+      const foes = info.combatants.filter(c => c.faction === HOSTILE);
+      const won = info.started && foes.length > 0 && foes.every(c => c.defeated);
+      const finish = won
+        ? `<div class="bfu-t-btns"><button type="button" class="bfu-t-main bfu-t-won" data-t="finish" title="Abre Encerrar a batalha (tela de vitória e volta à cena anterior)"><i class="fa-solid fa-trophy"></i> Vitória! Encerrar a batalha…</button></div>`
+        : "";
       this.root.innerHTML = `
         <header class="bfu-t-head">
           <div class="bfu-t-round"><small>Rodada</small><b>${info.started ? info.round : 0}</b></div>
@@ -128,11 +134,13 @@ export class TurnControlApp extends ApplicationV2 {
           <section class="bfu-t-list foes${side === HOSTILE ? " now" : ""}"><h4><i class="fa-solid fa-skull"></i> Inimigos</h4>${list(HOSTILE)}</section>
         </div>
         <footer class="bfu-t-foot">
+          ${finish}
           <div class="bfu-t-btns">${buttons}</div>
           <div class="bfu-t-btns small">
             <button type="button" data-t="bannerParty">Faixa: grupo</button>
             <button type="button" data-t="bannerFoes">Faixa: inimigos</button>
             <button type="button" data-t="climate" title="Clima e mana da batalha"><i class="fa-solid fa-cloud-sun-rain"></i> Clima</button>
+            ${won ? "" : `<button type="button" data-t="finish" title="Encerrar a batalha (tela de encerramento e volta à cena anterior)"><i class="fa-solid fa-flag-checkered"></i></button>`}
             <button type="button" data-t="panel" title="Painel do Batalhas FU"><i class="fa-solid fa-gear"></i></button>
           </div>
         </footer>`;
@@ -148,6 +156,12 @@ export class TurnControlApp extends ApplicationV2 {
     const info = combatInfo(combat);
     const t = el.dataset.t;
     if ( t === "panel" ) return (await import("./panel-app.mjs")).BattlePanel.open("atual");
+    if ( t === "finish" ) {
+      const app = (await import("./panel-app.mjs")).BattlePanel.open("atual");
+      /* bring the "Encerrar a batalha" box into view (the panel may still be rendering) */
+      setTimeout(() => app?.root?.querySelector(".bfu-end")?.scrollIntoView({ block: "center", behavior: "smooth" }), 250);
+      return app;
+    }
     if ( t === "climate" ) return (await import("./climate-app.mjs")).ClimateApp.open();
     if ( t === "bannerParty" || t === "bannerFoes" ) {
       const kind = t === "bannerParty" ? "party" : "foes";

@@ -18,6 +18,7 @@ import { guard, reportError } from "./errors.mjs";
 import { backends } from "./fx.mjs";
 import { climateOf } from "./climate.mjs";
 import { Weather } from "./weather.mjs";
+import { requestTurn, turnChoices } from "./player-turns.mjs";
 
 /** Card display options of a battle (older battles: badges in the corners, everything on). */
 function cardOptions(flags) {
@@ -30,6 +31,32 @@ function cardOptions(flags) {
   };
 }
 const reducedMotion = () => Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+
+/** A player's turn buttons: "Passar a vez" while their combatant acts, "Agir: X" when one can start. */
+function playerButtons(choices) {
+  if ( !choices ) return "";
+  if ( choices.end ) {
+    return `<button type="button" class="bfu-btn mine" data-bfu="pass" data-cid="${choices.end.id}" title="Encerra o turno de ${escapeHTML(choices.end.name)}">`
+      + `<i class="fa-solid fa-forward-step"></i> Passar a vez</button>`;
+  }
+  if ( choices.start.length === 1 ) {
+    const c = choices.start[0];
+    return `<button type="button" class="bfu-btn mine" data-bfu="act" data-cid="${c.id}" title="Começa o turno de ${escapeHTML(c.name)}">`
+      + `<i class="fa-solid fa-play"></i> Agir: <span class="bfu-btn-name">${escapeHTML(c.name)}</span></button>`;
+  }
+  if ( choices.start.length > 1 ) return `<span class="bfu-pick">Clique no retrato de quem vai agir</span>`;
+  return "";
+}
+
+/** A player clicked the bar (or the small dock): ask the GM to start or end the turn. */
+function playerClick(ev, combat) {
+  const btn = ev.target.closest("[data-bfu]");
+  if ( btn?.dataset.bfu === "pass" ) return requestTurn("end", btn.dataset.cid, combat);
+  if ( btn?.dataset.bfu === "act" ) return requestTurn("start", btn.dataset.cid, combat);
+  const pt = ev.target.closest(".bfu-pt.can-act, .bfu-pt.can-end");
+  if ( pt ) return requestTurn(pt.classList.contains("can-end") ? "end" : "start", pt.dataset.cid, combat);
+  return null;
+}
 
 const PANEL_KEY = `${MODULE_ID}.painel`;
 const pct = (v, m) => (m > 0 ? Math.max(0, Math.min(100, (v / m) * 100)) : 0);
@@ -84,6 +111,36 @@ export const HUD = {
     this.flags = flags;
     overlay().hidden = false;
     this.ensureAmbient();
+    this.renderDock();
+  },
+
+  /**
+   * The GM hid the animated HUD from players, but they may still drive their turns: a small dock at the
+   * bottom shows "Agir" / "Passar a vez" only while there is something to click.
+   */
+  renderDock() {
+    const ui = layer("ui");
+    let dock = ui.querySelector(".bfu-dock");
+    const combat = combatOfScene(this.scene);
+    const choices = game.user.isGM ? null : turnChoices(combatInfo(combat));
+    const html = playerButtons(choices);
+    if ( !html ) {
+      dock?.remove();
+      return;
+    }
+    if ( !dock ) {
+      dock = document.createElement("div");
+      dock.className = "bfu-dock";
+      ui.append(dock);
+      dock.addEventListener("click", guard(ev => {
+        const c = combatOfScene(this.scene);
+        return c ? playerClick(ev, c) : null;
+      }, "turno"));
+    }
+    if ( dock.dataset.html !== html ) {
+      dock.innerHTML = html;
+      dock.dataset.html = html;
+    }
   },
 
   teardown() {
@@ -140,12 +197,18 @@ export const HUD = {
       return;
     }
     const visible = info.combatants.filter(c => gm || !c.hidden);
+    /* players: the combatants they may start or end now (setting "jogadoresTurnos") */
+    const choices = gm ? null : turnChoices(info);
+    const canStart = new Set((choices?.start ?? []).map(c => c.id));
+    const canEnd = choices?.end?.id ?? null;
     const team = faction => visible.filter(c => c.faction === faction).map(c => {
       const st = statsOf(c.actor, c.token);
+      const mine = canStart.has(c.id) ? "can-act" : canEnd === c.id ? "can-end" : "";
       const cls = ["bfu-pt", c.id === info.actingId ? "acting" : "", c.defeated ? "defeated" : "", !c.defeated && c.left <= 0 && info.started ? "done" : "",
-        st.crisis ? "crisis" : "", c.hidden ? "hidden" : ""].filter(Boolean).join(" ");
+        st.crisis ? "crisis" : "", c.hidden ? "hidden" : "", mine].filter(Boolean).join(" ");
       const pips = info.started && c.total > 1 || (info.fu && info.started) ? `<span class="bfu-pips">${"<i></i>".repeat(Math.max(0, c.left))}${"<i class=\"off\"></i>".repeat(Math.max(0, c.total - c.left))}</span>` : "";
-      return `<button type="button" class="${cls}" data-cid="${c.id}" title="${escapeHTML(c.name)}"${gm ? "" : " tabindex=\"-1\""}>`
+      const tip = mine === "can-act" ? `${c.name}: clique para começar o turno` : mine === "can-end" ? `${c.name}: clique para passar a vez` : c.name;
+      return `<button type="button" class="${cls}" data-cid="${c.id}" title="${escapeHTML(tip)}"${gm || mine ? "" : " tabindex=\"-1\""}>`
         + `<span class="bfu-pt-frame"><img src="${escapeHTML(c.img)}" alt=""></span>${pips}</button>`;
     }).join("");
     const faction = info.faction;
@@ -158,6 +221,7 @@ export const HUD = {
       else if ( info.actingId ) buttons = `<button type="button" class="bfu-btn" data-bfu="end"><i class="fa-solid fa-flag-checkered"></i> Encerrar turno</button>`;
       else if ( info.outOfTurns ) buttons = `<button type="button" class="bfu-btn" data-bfu="round"><i class="fa-solid fa-forward"></i> Próxima rodada</button>`;
     }
+    else buttons = playerButtons(choices);
     const layout = this.flags?.layout ?? "campo";
     bar.dataset.faction = info.started ? faction ?? "" : "";
     bar.dataset.layout = layout;
@@ -167,14 +231,15 @@ export const HUD = {
       + `<div class="bfu-turnlabel">${label}</div>${buttons ? `<div class="bfu-btns">${buttons}</div>` : ""}</div>`
       + `<div class="bfu-team party">${team(FRIENDLY)}</div>`;
     bar.classList.toggle("is-gm", gm);
+    bar.classList.toggle("your-turn", Boolean(choices?.end || choices?.start.length));
     const count = visible.length;
     bar.style.setProperty("--pt", `${Math.max(26, Math.min(46, 46 - Math.max(0, count - 6) * 3))}px`);
   },
 
   async onBarClick(ev) {
-    if ( !game.user.isGM ) return;
     const combat = combatOfScene(this.scene);
     if ( !combat ) return;
+    if ( !game.user.isGM ) return playerClick(ev, combat);
     const btn = ev.target.closest("[data-bfu]");
     if ( btn ) {
       if ( btn.dataset.bfu === "start" ) return combat.startCombat();
@@ -540,8 +605,12 @@ export const HUD = {
    * draws and announces only the final state.
    */
   onCombat(combat) {
-    if ( !this.scene || this.ambientOnly || (combat && combat.scene && combat.scene.id !== this.scene.id) ) return;
+    if ( !this.scene || (combat && combat.scene && combat.scene.id !== this.scene.id) ) return;
     clearTimeout(this.combatTimer);
+    if ( this.ambientOnly ) {
+      this.combatTimer = setTimeout(() => this.renderDock(), 140);
+      return;
+    }
     this.combatTimer = setTimeout(() => {
       try {
         this.info = combatInfo(combatOfScene(this.scene));
@@ -558,8 +627,12 @@ export const HUD = {
 
   /** An actor or token changed (HP, MP, statuses...). */
   onStats() {
-    if ( !this.scene || this.ambientOnly ) return;
+    if ( !this.scene ) return;
     clearTimeout(this.statsTimer);
+    if ( this.ambientOnly ) {
+      this.statsTimer = setTimeout(() => this.renderDock(), 60);
+      return;
+    }
     this.statsTimer = setTimeout(() => {
       this.info = combatInfo(combatOfScene(this.scene));
       this.renderBar();

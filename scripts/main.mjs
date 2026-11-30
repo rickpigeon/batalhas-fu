@@ -20,10 +20,28 @@ import { describe, logEvent, receiveLog } from "./log.mjs";
 import { addToBattle, endBattle, repaintBackground, replayIntro, setCardDisplay, setClimate, startBattle } from "./battle.mjs";
 import { ClimateApp } from "./climate-app.mjs";
 import { reportError, watchUncaught } from "./errors.mjs";
+import { TURN_QUERY, handleTurnQuery, passMyTurn } from "./player-turns.mjs";
+import { buildEnding, closeEnding, playEndingForAll, previewEnding, receiveEnding } from "./ending.mjs";
 
 Hooks.once("init", () => {
   watchUncaught();
   registerSettings();
+  /* players ask the active GM to start / end their turns */
+  CONFIG.queries ??= {};
+  CONFIG.queries[TURN_QUERY] = handleTurnQuery;
+  game.keybindings.register(MODULE_ID, "passarVez", {
+    name: "Começar ou passar a vez (batalha)",
+    hint: "Na vez do grupo, começa o turno do seu personagem (se só um puder agir); durante o turno dele, passa a vez. Para o mestre, encerra o turno de quem está agindo.",
+    editable: [],
+    onDown: () => {
+      try {
+        return passMyTurn();
+      } catch ( err ) {
+        reportError(err, "atalho de turno");
+        return false;
+      }
+    }
+  });
   game.settings.registerMenu(MODULE_ID, "painel", {
     name: "Painel de batalhas",
     label: "Abrir o Batalhas FU",
@@ -61,6 +79,7 @@ Hooks.once("ready", () => {
       }
       if ( msg.scope === "dom" ) return playDomFx(msg);
       if ( msg.scope === "banner" ) return HUD.banner(msg.kind, msg.title, msg.sub ?? "");
+      if ( msg.scope === "ending" ) return receiveEnding(msg);
     } catch ( err ) {
       reportError(err, "socket");
     }
@@ -76,8 +95,20 @@ Hooks.once("ready", () => {
       start: opts => startBattle(opts),
       /** Add combatants to the running battle. */
       add: (refs, side = "foes") => addToBattle(refs, side),
-      /** End the running battle: { giveBack, back, deleteScene }. */
+      /**
+       * End the running battle: { giveBack, back, deleteScene, ending }. ending = { kind: "auto" | "vitoria" |
+       * "derrota" | "fuga" | "faixa" | "nenhuma", look: "batalha" | "janelas" | "cartas", blitz, xp, zenit,
+       * items: "a; b", note, apply, fanfare, wait }.
+       */
       end: opts => endBattle(opts),
+      /** Only the ending screen, for everybody, without ending the battle (same options as `ending`). */
+      encerramento: opts => playEndingForAll(buildEnding(opts)),
+      /** Only the ending screen, only on this screen. */
+      previaEncerramento: opts => previewEnding(opts),
+      /** Close the ending screen on this screen. */
+      fecharEncerramento: () => closeEnding(),
+      /** Start the only turn this user can take, or pass the turn being played (same as the keybinding). */
+      passarVez: () => passMyTurn(),
       /** Replay the opening for everybody (kind: "cartas" | "versus" | "laminas" | "portal" | "cortinas" | "relampago" | "estilhacos" | "sorteada"). */
       intro: kind => replayIntro(kind),
       /** Play an animation (GM): { kind, source, targets, element, style, ... }. */
@@ -193,7 +224,7 @@ function onSetting(s) {
   const key = String(s?.key ?? "");
   if ( !key.startsWith(`${MODULE_ID}.`) ) return;
   const name = key.slice(MODULE_ID.length + 1);
-  if ( ["hudJogadores", "pvInimigos", "ambiente"].includes(name) ) {
+  if ( ["hudJogadores", "pvInimigos", "ambiente", "jogadoresTurnos"].includes(name) ) {
     HUD.ambientKey = "";
     HUD.refresh();
   }

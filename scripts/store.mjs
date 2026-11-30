@@ -6,7 +6,7 @@
  * Client: ambiente (biome particles on this screen).
  */
 import {
-  ARRANGEMENTS, BIOMES, CARD_DESIGNS, CARD_MODES, CARD_STYLES, COUNTER_POS, INTROS, LAYOUTS, MATS, MODULE_ID, TABLES, TIMES, bool, num, pick, str
+  ARRANGEMENTS, BIOMES, CARD_DESIGNS, CARD_MODES, CARD_STYLES, COUNTER_POS, INTROS, LAYOUTS, MATS, MODULE_ID, TABLES, TIMES, TURN_MODES, bool, num, pick, str
 } from "./constants.mjs";
 import { WEATHER } from "./climate.mjs";
 
@@ -43,6 +43,11 @@ export function registerSettings() {
     name: "Tremer a tela em golpes fortes",
     hint: "Golpes críticos e golpes em fraquezas sacodem a câmera de todos (precisa do Sequencer).",
     scope: "world", config: true, type: Boolean, default: true
+  });
+  game.settings.register(MODULE_ID, "jogadoresTurnos", {
+    name: "Jogadores começam e passam os turnos",
+    hint: "Na vez do grupo, o jogador clica no retrato do personagem (ou em \"Agir\") na barra de turnos para começar o turno e em \"Passar a vez\" para encerrar. O pedido vai para o mestre conectado, que confere e muda o combate. Há também um atalho de teclado (Configurar controles).",
+    scope: "world", config: true, type: String, default: "proprio", choices: TURN_MODES
   });
   game.settings.register(MODULE_ID, "pvInimigos", {
     name: "Jogadores veem os PV dos inimigos",
