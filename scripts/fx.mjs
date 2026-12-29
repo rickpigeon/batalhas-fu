@@ -1,14 +1,3 @@
-/**
- * Batalhas FU: battle animations.
- *
- * A recipe is a list of steps { img, at: "source"|"target", anim, size, tint, dur, delay, below, to }.
- * The same recipe is played by Sequencer (canvas, synced by Sequencer to every client) or, without it,
- * by the DOM layer of every client (broadcast through the module socket). Token reactions (hit flash,
- * turn glow, crisis, KO) use Token Magic FX when it is active.
- *
- * Visual effects are played by the client where the event happened (Sequencer syncs them to everybody;
- * the DOM version is broadcast). Token reactions (Token Magic flags) are written by the active GM.
- */
 import { ELEMENTS, FRIENDLY, MODULE_ID, PATH, SOCKET, elementOf, hexToNumber, isActiveGM } from "./constants.mjs";
 import { logEvent } from "./log.mjs";
 import { setting } from "./store.mjs";
@@ -20,17 +9,11 @@ const hasSequencer = () => Boolean(game.modules.get("sequencer")?.active && glob
 const hasTMFX = () => Boolean(game.modules.get("tokenmagic")?.active && globalThis.TokenMagic);
 const hasJB2A = () => Boolean(setting("usarJB2A", true) && (game.modules.get("JB2A_DnD5e")?.active || game.modules.get("jb2a_patreon")?.active));
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Recipes                                                                                          */
-/* ---------------------------------------------------------------------------------------------- */
-
-/** The impact image of each element. */
 const IMPACT = {
   physical: "impact", air: "swirl", bolt: "impact", dark: "void", earth: "rocks",
   fire: "flame", ice: "shards", light: "rays", poison: "bubbles", untyped: "spark"
 };
 
-/** Optional JB2A database paths (only used when present in the Sequencer database). */
 const JB2A = {
   melee: "jb2a.melee_generic.slash.01.orange",
   ranged: "jb2a.arrow.physical.white",
@@ -50,10 +33,6 @@ function jb2a(key) {
   }
 }
 
-/**
- * @param {object} e  { kind, style, element, crit, fumble, resource, affinity }
- * @returns {object[]} steps
- */
 export function recipeFor(e) {
   const el = elementOf(e.element);
   const color = ELEMENTS[el].color;
@@ -113,10 +92,6 @@ export function recipeFor(e) {
   return steps;
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Sequencer renderer                                                                               */
-/* ---------------------------------------------------------------------------------------------- */
-
 function placeable(uuidOrId) {
   if ( !uuidOrId ) return null;
   const id = String(uuidOrId).split(".").pop();
@@ -173,11 +148,6 @@ function sequencerPlay(steps, source, targets) {
   return seq.play();
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Token documents                                                                                  */
-/* ---------------------------------------------------------------------------------------------- */
-
-/** TokenDocument from a uuid or an id (the viewed scene first, then the running battle's scene). */
 export function tokenDoc(ref) {
   if ( !ref ) return null;
   if ( typeof ref === "object" ) return ref.document ?? ref;
@@ -198,17 +168,12 @@ const sceneOf = ref => {
   return p[0] === "Scene" ? p[1] : canvas?.scene?.id ?? null;
 };
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Token Magic FX reactions (active GM; documents work even when the GM looks at another scene)     */
-/* ---------------------------------------------------------------------------------------------- */
-
 const glow = (id, color, strength, loopMs, loops, autoDestroy) => ({
   filterType: "glow", filterId: id, outerStrength: strength, innerStrength: 1, color: hexToNumber(color),
   quality: 0.5, padding: 12, autoDestroy,
   animated: { outerStrength: { active: true, loopDuration: loopMs, animType: "syncCosOscillation", val1: strength, val2: 0.5, ...(loops ? { loops } : {}) } }
 });
 
-/** Token Magic wants the placeable when there is one; its functions also accept the document. */
 function tmTarget(ref) {
   const doc = tokenDoc(ref);
   return doc?.object ?? doc ?? null;
@@ -255,10 +220,6 @@ export const React = {
   }
 };
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Turn marker (active GM): one queue, so switching quickly never removes the new marker             */
-/* ---------------------------------------------------------------------------------------------- */
-
 let marked = null;
 let markerChain = Promise.resolve();
 
@@ -266,7 +227,7 @@ async function endTurnRing(tokenId) {
   if ( !hasSequencer() ) return;
   try {
     await globalThis.Sequencer?.EffectManager?.endEffects?.({ name: tokenId ? `bfu-turn-${tokenId}` : "bfu-turn-*" });
-  } catch ( err ) { /* nothing to end */ }
+  } catch ( err ) { }
 }
 
 async function applyMarker(tokenId, faction) {
@@ -282,7 +243,7 @@ async function applyMarker(tokenId, faction) {
     const color = faction === FRIENDLY ? "#ffd36b" : "#ff6b6b";
     try {
       await new Sequence({ moduleName: MODULE_ID, softFail: true }).effect().file(FX_IMG("turn")).name(`bfu-turn-${tokenId}`).attachTo(token, { bindAlpha: false })
-        .scaleToObject(1.7).tint(color).belowTokens().persist().fadeIn(300).fadeOut(300).scaleIn(0.4, 500, { ease: "easeOutBack" })
+        .scaleToObject(1.7).tint(color).belowTokens().persist().fadeIn(300).fadeOut(300).scaleIn(0.4, 500, { ease: "easeOutQuint" })
         .loopProperty("sprite", "rotation", { from: 0, to: 360, duration: 9000 })
         .play();
     } catch ( err ) {
@@ -292,17 +253,11 @@ async function applyMarker(tokenId, faction) {
   await React.turn(tokenId, faction, true);
 }
 
-/** Show the turn marker on a token (null = nobody). Calls are queued in order. */
 export function setTurnMarker(tokenId, faction) {
   markerChain = markerChain.then(() => applyMarker(tokenId ?? null, faction)).catch(err => console.warn(`${MODULE_ID} | marcador`, err));
   return markerChain;
 }
 
-export function showTurnMarker(tokenId, faction) {
-  return setTurnMarker(tokenId, faction);
-}
-
-/** Remove every turn marker (end of battle). */
 export function hideTurnMarker() {
   markerChain = markerChain.then(async () => {
     if ( marked ) await React.turn(marked, null, false);
@@ -312,16 +267,6 @@ export function hideTurnMarker() {
   return markerChain;
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Playing an event                                                                                 */
-/* ---------------------------------------------------------------------------------------------- */
-
-/**
- * Visuals of an event, on THIS client: Sequencer (synced to everybody by Sequencer) when it is active and
- * the tokens are on this canvas; otherwise the module's own animation, broadcast to every client.
- * Damage numbers, affinity words and the screen shake always go to everybody.
- * @param {object} e { kind, source, targets, element, style, crit, fumble, amount, affinity, resource }
- */
 export async function playVisuals(e) {
   const allowed = setting("animacoes", true);
   const sceneId = sceneOf(e.targets?.[0] ?? e.source);
@@ -336,7 +281,7 @@ export async function playVisuals(e) {
         try {
           await new Sequence({ moduleName: MODULE_ID, softFail: true }).canvasPan().shake({ duration: 380, strength: 12, rotation: false }).play();
           shook = true;
-        } catch ( err ) { /* older Sequencer */ }
+        } catch ( err ) { }
       }
       if ( !shook ) broadcastDom({ type: "shake", sceneId });
     }
@@ -363,7 +308,6 @@ export async function playVisuals(e) {
   return "animação própria";
 }
 
-/** Token reactions of an event (active GM only: Token Magic writes token flags). */
 export async function applyReactions(e) {
   if ( !isActiveGM() || !setting("animacoes", true) ) return;
   const targets = (e.targets?.length ? e.targets : [e.source]).filter(Boolean);
@@ -373,19 +317,17 @@ export async function applyReactions(e) {
   if ( e.kind === "defeat" ) for ( const t of targets ) React.ko(t, true);
 }
 
-/** Visuals here + reactions by the GM (used by the GM itself and by tests). */
 export async function playEvent(e) {
   const how = await playVisuals(e);
   if ( isActiveGM() ) await applyReactions(e);
   return how;
 }
 
-/** Send a DOM effect to every client (and play it here). `sceneId` is the scene of the tokens. */
 export function broadcastDom(msg) {
   const full = { ...msg, sceneId: msg.sceneId ?? canvas?.scene?.id ?? null };
   try {
     game.socket?.emit(SOCKET, { ...full, scope: "dom" });
-  } catch ( err ) { /* offline */ }
+  } catch ( err ) { }
   playDomFx(full);
 }
 

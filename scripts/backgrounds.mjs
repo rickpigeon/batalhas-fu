@@ -1,13 +1,4 @@
-/**
- * Batalhas FU: battle backgrounds drawn by the module (SVG, rasterised once and uploaded).
- *
- *   fieldSVG(opts)  side view: sky, far scenery, ground, details, foreground frame, time of day, mana motes
- *   tableSVG(opts)  top view: a table with a play mat, card slots, a box of mana crystals, a deck, dice,
- *                   a candle and objects of the biome
- *
- * opts = { biome, time, table, mana, seed, slots: { party: [...], foes: [...] } } in scene pixels.
- */
-import { BIOMES, ELEMENTS, SCENE_H, SCENE_W, mix, rng, shade } from "./constants.mjs";
+import { ELEMENTS, SCENE_H, SCENE_W, mix, rng, shade } from "./constants.mjs";
 
 const W = SCENE_W, H = SCENE_H;
 const f = n => +Number(n).toFixed(1);
@@ -17,10 +8,6 @@ const rgbF = hex => {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255].map(v => +v.toFixed(4));
 };
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Shared pieces                                                                                    */
-/* ---------------------------------------------------------------------------------------------- */
-
 function noiseFilter(id, hex, freq, octaves, seed, ka, kb, type = "fractalNoise") {
   const [r, g, b] = rgbF(hex);
   return `<filter id="${id}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">`
@@ -28,7 +15,6 @@ function noiseFilter(id, hex, freq, octaves, seed, ka, kb, type = "fractalNoise"
     + `<feColorMatrix type="matrix" values="0 0 0 0 ${r}  0 0 0 0 ${g}  0 0 0 0 ${b}  ${ka} 0 0 0 ${kb}"/></filter>`;
 }
 
-/** An irregular closed blob around (cx, cy). */
 function blob(cx, cy, rx, ry, r, k = 0.25, n = 9) {
   const pts = [];
   for ( let i = 0; i < n; i++ ) {
@@ -44,7 +30,6 @@ function blob(cx, cy, rx, ry, r, k = 0.25, n = 9) {
   return `${d} Z`;
 }
 
-/** A ridge line across the width (mountains, hills, dunes): returns a closed path down to `bottom`. */
 function ridge(baseY, amp, r, { peaks = 7, sharp = false, bottom = H } = {}) {
   const step = W / peaks;
   let d = `M-20,${f(bottom)} L-20,${f(baseY - r() * amp * 0.5)}`;
@@ -61,11 +46,10 @@ function ridge(baseY, amp, r, { peaks = 7, sharp = false, bottom = H } = {}) {
   return `${d} L${f(W + 20)},${f(bottom)} Z`;
 }
 
-/** Snow caps for a sharp ridge: small triangles near the highest points. */
 function snowCaps(baseY, amp, r, peaks) {
   const step = W / peaks;
   let out = "";
-  r(); /* same draws as ridge(): the start height */
+  r();
   let x = -20;
   for ( let i = 0; i <= peaks; i++ ) {
     const nx = -20 + (i + 1) * step;
@@ -177,7 +161,6 @@ function fern(x, y, s, c, flip = 1) {
   return g;
 }
 
-/** Glowing mana motes and a faint ley line, coloured by the element. */
 function manaLayer(mana, r, area, strength = 1) {
   const el = ELEMENTS[mana];
   if ( !el ) return { defs: "", body: "" };
@@ -193,10 +176,6 @@ function manaLayer(mana, r, area, strength = 1) {
   body += motes;
   return { defs, body };
 }
-
-/* ---------------------------------------------------------------------------------------------- */
-/* Field (side view)                                                                                */
-/* ---------------------------------------------------------------------------------------------- */
 
 const SKIES = {
   dia: { top: "#4f9fe6", hor: "#d5ecf6" },
@@ -224,7 +203,6 @@ export function fieldSVG({ biome = "planicie", time = "dia", mana = "", seed = 1
   let defs = "";
   let body = "";
 
-  /* sky */
   defs += `<linearGradient id="bfSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky.top}"/><stop offset="1" stop-color="${sky.hor}"/></linearGradient>`;
   body += `<rect x="0" y="0" width="${W}" height="${f(hy + 40)}" fill="url(#bfSky)"/>`;
   if ( biome !== "caverna" ) {
@@ -247,7 +225,6 @@ export function fieldSVG({ biome = "planicie", time = "dia", mana = "", seed = 1
     }
   }
 
-  /* far and mid scenery */
   const haze = sky.hor;
   const far = mix(P.far, haze, 0.35), mid = mix(P.mid, haze, 0.15);
   switch ( biome ) {
@@ -311,7 +288,6 @@ export function fieldSVG({ biome = "planicie", time = "dia", mana = "", seed = 1
       break;
   }
 
-  /* ground */
   const gy = hy + 30;
   defs += `<linearGradient id="bfGround" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mix(P.g1, haze, 0.25)}"/><stop offset=".45" stop-color="${P.g1}"/><stop offset="1" stop-color="${P.g2}"/></linearGradient>`;
   defs += noiseFilter("bfGroundTex", shade(P.g2, -0.25), "0.006 0.02", 4, seed, 2.4, -1.05);
@@ -329,8 +305,7 @@ export function fieldSVG({ biome = "planicie", time = "dia", mana = "", seed = 1
     body += `<rect x="0" y="${f(gy)}" width="${W}" height="${f(H - gy)}" fill="#000" filter="url(#bfGroundFine)" opacity=".25"/>`;
   }
 
-  /* ground specials */
-  const depth = y => (y - gy) / (H - gy); /* 0 at the horizon, 1 at the bottom */
+  const depth = y => (y - gy) / (H - gy);
   const scatter = (count, draw) => {
     for ( let i = 0; i < count; i++ ) {
       const t = Math.pow(r(), 0.75);
@@ -417,7 +392,6 @@ export function fieldSVG({ biome = "planicie", time = "dia", mana = "", seed = 1
       break;
   }
 
-  /* foreground frame */
   const fg = shade(P.g2, -0.45);
   switch ( biome ) {
     case "floresta":
@@ -461,7 +435,6 @@ export function fieldSVG({ biome = "planicie", time = "dia", mana = "", seed = 1
       break;
   }
 
-  /* atmosphere */
   if ( biome === "pantano" ) {
     defs += `<linearGradient id="bfFog" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9d4b0" stop-opacity="0"/><stop offset=".5" stop-color="#c9d4b0" stop-opacity=".35"/><stop offset="1" stop-color="#c9d4b0" stop-opacity="0"/></linearGradient>`;
     body += `<rect x="0" y="${f(gy - 120)}" width="${W}" height="380" fill="url(#bfFog)"/>`;
@@ -480,11 +453,6 @@ export function fieldSVG({ biome = "planicie", time = "dia", mana = "", seed = 1
   return wrap(defs, body);
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Table (top view)                                                                                 */
-/* ---------------------------------------------------------------------------------------------- */
-
-/** Mat colours and emblem of each biome. */
 const MATS = {
   planicie: { mat: "#3f6b3a", edge: "#c9a24a", emblem: "wheat" },
   floresta: { mat: "#24502f", edge: "#b9a36a", emblem: "leaf" },
@@ -497,7 +465,6 @@ const MATS = {
   ruinas: { mat: "#4a3f5c", edge: "#d6c08a", emblem: "column" }
 };
 
-/** Mat styles chosen in the panel (colours; the emblem stays the biome's). */
 const MAT_STYLES = {
   verde: { mat: "#1f5a32", edge: "#d9c27a" },
   vinho: { mat: "#5a1424", edge: "#e0b85a" },
@@ -514,7 +481,6 @@ const WOODS = {
   ebano: { a: "#3d1712", b: "#170705" }
 };
 
-/** Hand-drawn map details (coasts, roads, a compass) inside a box. */
 function mapDrawing(x, y, w, h, r, ink, seed) {
   let g = "";
   for ( let i = 0; i < 4; i++ ) {
@@ -558,12 +524,10 @@ function rune(cx, cy, s, c, r) {
   return g;
 }
 
-/** The table top around the mat. */
 function tableTop(table, seed, r) {
   let defs = "", body = "";
   switch ( table ) {
     case "biblioteca":
-      /* the image from the library is painted underneath (battle.mjs) */
       break;
     case "pedra":
       defs += `<filter id="bfStone" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="5" seed="${seed}" result="t"/>`
@@ -627,7 +591,6 @@ function tableTop(table, seed, r) {
   return { defs, body };
 }
 
-/** The play mat with its border, emblem and battle line ("colunas": the line is vertical). */
 function playMat(matKey, biome, arrangement, seed, r) {
   const B = MATS[biome] ?? MATS.planicie;
   const S = matKey && matKey !== "bioma" ? MAT_STYLES[matKey] : null;
@@ -647,7 +610,6 @@ function playMat(matKey, biome, arrangement, seed, r) {
     body += `<rect x="${f(mx + 34)}" y="${f(my + 34)}" width="${f(mw - 68)}" height="${f(mh - 68)}" rx="20" fill="none" stroke="${M.edge}" stroke-width="1.5" opacity=".35"/>`;
     body += `<g opacity=".14">${emblem(M.emblem, W / 2, H / 2, 150, M.edge)}</g>`;
   }
-  /* battle line */
   const o = matKey === "nenhum" ? 0.4 : 0.55;
   if ( vertical ) body += `<path d="M${f(W / 2)},${f(my + 80)} V${f(H / 2 - 70)} M${f(W / 2)},${f(H / 2 + 70)} V${f(my + mh - 80)}" stroke="${M.edge}" stroke-width="2.5" opacity="${o}"/>`;
   else body += `<path d="M${f(mx + 80)},${f(H / 2)} H${f(W / 2 - 70)} M${f(W / 2 + 70)},${f(H / 2)} H${f(mx + mw - 80)}" stroke="${M.edge}" stroke-width="2.5" opacity="${o}"/>`;
@@ -748,7 +710,6 @@ export function tableSVG({ biome = "planicie", table = "escura", mat = "bioma", 
   const pm = playMat(mat, biome, arrangement, seed, r);
   defs += pm.defs;
   body += pm.body;
-  /* card slots (rotated with the card in the fan) */
   for ( const [side, list] of [["foes", slots?.foes ?? []], ["party", slots?.party ?? []]] ) {
     for ( const s of list ) {
       const rot = Number(s.rot) || 0;
@@ -756,7 +717,6 @@ export function tableSVG({ biome = "planicie", table = "escura", mat = "bioma", 
     }
   }
 
-  /* props */
   defs += `<radialGradient id="bfCandleGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffcf6b" stop-opacity=".55"/><stop offset="1" stop-color="#ffcf6b" stop-opacity="0"/></radialGradient>`;
   defs += `<radialGradient id="bfVelvet" cx="40%" cy="35%" r="80%"><stop offset="0" stop-color="#b0263a" stop-opacity=".7"/><stop offset="1" stop-color="#3a0510" stop-opacity=".8"/></radialGradient>`;
   defs += `<filter id="bfSoft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>`;
@@ -778,7 +738,6 @@ export function tableSVG({ biome = "planicie", table = "escura", mat = "bioma", 
   return wrap(defs, body);
 }
 
-/** Small objects of each biome, scattered on the wood around the mat (left/right margins and corners). */
 const margin = r => (r() < 0.5 ? 20 + r() * 230 : W - 250 + r() * 230);
 const BIOME_PROPS = {
   planicie: r => {
@@ -845,7 +804,6 @@ function wrap(defs, body) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs}</defs>${body}</svg>`;
 }
 
-/** A transparent layer laid over an image background: time-of-day tint, mana motes and a soft vignette. */
 export function overlaySVG({ time = "dia", mana = "", seed = 1 } = {}) {
   const r = rng(seed * 4099 + 11);
   let defs = "";
@@ -860,11 +818,8 @@ export function overlaySVG({ time = "dia", mana = "", seed = 1 } = {}) {
   return wrap(defs, body);
 }
 
-/** The background SVG for a battle setup (scale = output pixels per scene pixel). */
 export function backgroundSVG(setup, scale = 1) {
   const svg = setup.layout === "mesa" ? tableSVG(setup) : fieldSVG(setup);
   if ( scale === 1 ) return svg;
   return svg.replace(`width="${W}" height="${H}"`, `width="${Math.round(W * scale)}" height="${Math.round(H * scale)}"`);
 }
-
-export { BIOMES };

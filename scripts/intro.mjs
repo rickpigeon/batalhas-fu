@@ -1,22 +1,8 @@
-/**
- * Batalhas FU: the opening of a battle, on every client (DOM, above the canvas).
- *
- *   cartas      a deck is shuffled, one card is dealt onto each combatant and flips (v1)
- *   versus      the foes and the party slide in from the sides, a big "VS" slams in the middle
- *   laminas     two swords fly in and clash: flash, sparks, the screen shakes
- *   portal      a magic circle of the battle's mana opens and swallows the screen
- *   cortinas    theatre curtains with the title on a plaque, then they open
- *   relampago   darkness, a lightning strike, the battlefield in the afterglow
- *   estilhacos  the veil with the title cracks and shatters into flying shards
- *
- * Started by the scene flags `intro` (server time) and `introKind`: every client that shows the battle
- * scene within 30 s plays it once, so players who load the scene a bit later still see it.
- * Every opening lasts at most ~4.4 s (the GM starts the combat after 4.6 s).
- */
 import { BIOMES, ELEMENTS, FRIENDLY, INTROS, MODULE_ID, escapeHTML, wait } from "./constants.mjs";
 import { battleFlags } from "./store.mjs";
 import { factionOfToken, portraitOf } from "./fu-data.mjs";
 import { canSeeHud, flagOf, layer, overlay, tokenRect } from "./overlay.mjs";
+import { reducedMotion } from "./dom.mjs";
 import { climateOf } from "./climate.mjs";
 
 export const BACKS = {
@@ -25,14 +11,12 @@ export const BACKS = {
   caverna: ["#26253a", "#a9b4ff"], pantano: ["#33401f", "#c9c27a"], ruinas: ["#3f3352", "#e0c88a"]
 };
 
-/** The openings that can be drawn ("sorteada" picks one of these). */
 export const INTRO_KINDS = Object.keys(INTROS).filter(k => k !== "sorteada");
 export const pickIntro = style => (INTRO_KINDS.includes(style) ? style : INTRO_KINDS[Math.floor(Math.random() * INTRO_KINDS.length)]);
 
 let playing = false;
 const played = new Set();
 
-/** Called when the scene changes or its intro flag changes. */
 export function maybePlayIntro(scene) {
   const at = Number(flagOf(scene, "intro") ?? 0);
   if ( !at || played.has(`${scene.id}|${at}`) ) return;
@@ -42,10 +26,6 @@ export function maybePlayIntro(scene) {
   played.add(`${scene.id}|${at}`);
   playIntro(scene, flagOf(scene, "introKind")).catch(err => console.warn(`${MODULE_ID} | intro`, err));
 }
-
-/* ---------------------------------------------------------------------------------------------- */
-/* Helpers                                                                                          */
-/* ---------------------------------------------------------------------------------------------- */
 
 function div(cls, html = "", style = "") {
   const d = document.createElement("div");
@@ -85,7 +65,6 @@ function sparks(box, x, y, color = "#ffe08a", n = 26) {
   return Promise.all(all);
 }
 
-/** What every opening needs: title, sides, a colour. */
 function context(scene, tokens) {
   const flags = battleFlags(scene) ?? {};
   const biome = BIOMES[flags.biome]?.label ?? "Batalha";
@@ -102,12 +81,8 @@ function titleHTML(c, sub = "A batalha vai começar") {
   return `<div class="bfu-i-title"><b>${escapeHTML(c.biome)}</b><small>${escapeHTML(sub)}</small></div>`;
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Entry                                                                                            */
-/* ---------------------------------------------------------------------------------------------- */
-
 export async function playIntro(scene, kind = "cartas") {
-  if ( playing || !canSeeHud() ) return;
+  if ( playing || reducedMotion() || !canSeeHud() ) return;
   const flags = battleFlags(scene);
   if ( !flags ) return;
   playing = true;
@@ -125,10 +100,6 @@ export async function playIntro(scene, kind = "cartas") {
     playing = false;
   }
 }
-
-/* ---------------------------------------------------------------------------------------------- */
-/* Cartas embaralhadas                                                                              */
-/* ---------------------------------------------------------------------------------------------- */
 
 function cardBack(colors) {
   return `<div class="bfu-cb" style="--b1:${colors[0]};--b2:${colors[1]}"><i class="bfu-cb-diamond"></i><i class="bfu-cb-star"></i></div>`;
@@ -159,7 +130,6 @@ async function cartas(box, c) {
     cards.push({ el, inner: el.firstElementChild, token: t, i });
   }
 
-  /* two riffle shuffles */
   const riffle = async (dur, spread) => {
     const anims = cards.map(({ el, i }) => {
       const left = i % 2 === 0;
@@ -178,7 +148,6 @@ async function cartas(box, c) {
   await riffle(780, 0.75);
   await riffle(620, 0.6);
 
-  /* deal the cards onto the tokens, face down (the title leaves first) */
   veil.querySelector(".bfu-veil-title")?.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(-20px)" }], { duration: 300, fill: "both" });
   const dealt = cards.filter(k => k.token);
   for ( const k of cards.filter(x => !x.token) ) {
@@ -200,7 +169,6 @@ async function cartas(box, c) {
   }));
   await wait(150);
 
-  /* flip, one after the other */
   await Promise.all(dealt.map((k, j) => run(k.inner, [
     { transform: "rotateY(0deg)" },
     { offset: 0.5, transform: "rotateY(90deg) scale(1.08)" },
@@ -208,7 +176,6 @@ async function cartas(box, c) {
   ], { duration: 560, delay: j * 120, easing: "ease-in-out" })));
   await wait(500);
 
-  /* dissolve into the battlefield */
   veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 650, fill: "both" });
   await Promise.all(dealt.map((k, j) => run(k.el, [
     { opacity: 1, filter: "brightness(1)" },
@@ -216,10 +183,6 @@ async function cartas(box, c) {
     { opacity: 0, filter: "brightness(2.2)" }
   ], { duration: 650, delay: j * 40 })));
 }
-
-/* ---------------------------------------------------------------------------------------------- */
-/* Versus                                                                                           */
-/* ---------------------------------------------------------------------------------------------- */
 
 function lineup(list, max = 8) {
   const shown = list.slice(0, max).map(w => `<div class="bfu-vs-who"><img src="${escapeHTML(w.img)}" alt=""><span>${escapeHTML(w.name)}</span></div>`).join("");
@@ -257,10 +220,6 @@ async function versus(box, c) {
     run(veil, [{ opacity: 1 }, { opacity: 0 }], { duration: 600, delay: 150 })
   ]);
 }
-
-/* ---------------------------------------------------------------------------------------------- */
-/* Choque de lâminas                                                                                */
-/* ---------------------------------------------------------------------------------------------- */
 
 let swordId = 0;
 function swordSVG() {
@@ -304,10 +263,6 @@ async function laminas(box, c) {
     run(veil, [{ opacity: 1 }, { opacity: 0 }], { duration: 650, delay: 150 })
   ]);
 }
-
-/* ---------------------------------------------------------------------------------------------- */
-/* Portal de mana                                                                                   */
-/* ---------------------------------------------------------------------------------------------- */
 
 function circleSVG(color) {
   let ticks = "";
@@ -353,10 +308,6 @@ async function portal(box, c) {
   ]);
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Cortinas de teatro                                                                               */
-/* ---------------------------------------------------------------------------------------------- */
-
 async function cortinas(box, c) {
   const left = div("bfu-curtain left"), right = div("bfu-curtain right");
   const valance = div("bfu-valance");
@@ -373,10 +324,6 @@ async function cortinas(box, c) {
   ]);
   await Promise.all([left, right].map(n => run(n, [{ opacity: 1 }, { opacity: 0 }], { duration: 350 })));
 }
-
-/* ---------------------------------------------------------------------------------------------- */
-/* Relâmpago                                                                                        */
-/* ---------------------------------------------------------------------------------------------- */
 
 function boltSVG() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -428,10 +375,6 @@ async function relampago(box, c) {
   ]);
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Vidro estilhaçado                                                                                */
-/* ---------------------------------------------------------------------------------------------- */
-
 async function estilhacos(box, c) {
   const vw = window.innerWidth, vh = window.innerHeight;
   const cx = vw / 2 + (Math.random() - 0.5) * vw * 0.1, cy = vh / 2 + (Math.random() - 0.5) * vh * 0.1;
@@ -441,7 +384,6 @@ async function estilhacos(box, c) {
   box.append(whole);
   await run(whole, [{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
   await wait(700);
-  /* cracks */
   const slices = 11, rings = [0, 0.16, 0.38, 1.6];
   const R = Math.hypot(vw, vh);
   const angles = Array.from({ length: slices }, (_, i) => (i / slices) * Math.PI * 2 + (Math.random() - 0.5) * 0.35);
@@ -456,7 +398,6 @@ async function estilhacos(box, c) {
   flash(box, "#ffffff", 0.5, 200);
   shake(box, 8, 250);
   await wait(320);
-  /* shards fly */
   const shards = [];
   for ( let r = 0; r < rings.length - 1; r++ ) {
     for ( let i = 0; i < slices; i++ ) {
@@ -478,5 +419,3 @@ async function estilhacos(box, c) {
     ], { duration: 900 + Math.random() * 300, delay: r * 60 + Math.random() * 80, easing: "cubic-bezier(.4,0,.9,.6)" });
   }));
 }
-
-export { INTROS };

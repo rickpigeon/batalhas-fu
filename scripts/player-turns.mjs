@@ -1,15 +1,3 @@
-/**
- * Batalhas FU: players start and end ("pass") the turns of their characters.
- *
- * World setting "jogadoresTurnos":
- *   nao       only the GM drives the turns (as before 1.4)
- *   proprio   a player drives the combatants whose actor they own
- *   grupo     a player drives any party combatant (friendly), owned or not
- *
- * A player never writes to the combat: the click becomes a query to the active GM
- * (CONFIG.queries["batalhas-fu.turno"]), the GM checks the request again against the live combat and then
- * calls the system's own startTurn/endTurn (FUCombat), exactly like the GM's turn bar does.
- */
 import { FRIENDLY, MODULE_ID, MODULE_TITLE, TURN_MODES, pick } from "./constants.mjs";
 import { setting } from "./store.mjs";
 import { combatInfo, combatOfScene, endTurnOf, startTurnOf } from "./fu-data.mjs";
@@ -19,7 +7,6 @@ export const TURN_QUERY = `${MODULE_ID}.turno`;
 
 export const turnMode = () => pick(setting("jogadoresTurnos", "proprio"), TURN_MODES, "proprio");
 
-/** Can this user drive this combatant's turns? `c` is an entry of combatInfo(). */
 export function canDrive(user, c, mode = turnMode()) {
   if ( !user || !c ) return false;
   if ( user.isGM ) return true;
@@ -27,15 +14,10 @@ export function canDrive(user, c, mode = turnMode()) {
   let owner = false;
   try {
     owner = Boolean(c.actor?.testUserPermission?.(user, "OWNER"));
-  } catch ( err ) { /* no actor */ }
+  } catch ( err ) { }
   return owner || (mode === "grupo" && c.faction === FRIENDLY);
 }
 
-/**
- * What this (non-GM) user can do right now, or null when nothing is theirs.
- * @returns {{end: object|null, start: object[]}|null}  end: the acting combatant they drive;
- *          start: their combatants that may begin a turn now (their side's turn, turns left, standing)
- */
 export function turnChoices(info, user = game.user) {
   if ( !info?.started || !user || user.isGM ) return null;
   const mode = turnMode();
@@ -61,8 +43,12 @@ const REASONS = {
 
 const fail = reason => ({ ok: false, reason });
 
-/** GM side: check the request against the live combat, then drive the system's combat. */
-export async function handleTurnQuery(data = {}) {
+export async function handleRemoteTurnQuery(data = {}) {
+  if ( game.users.get(data.userId)?.isGM ) return fail("notYours");
+  return handleTurnQuery(data);
+}
+
+async function handleTurnQuery(data = {}) {
   if ( !game.user?.isGM ) return fail("error");
   try {
     const user = game.users.get(data.userId);
@@ -93,7 +79,6 @@ export async function handleTurnQuery(data = {}) {
 
 let pending = false;
 
-/** Player side: ask the active GM to start or end a turn ("start" | "end"). */
 export async function requestTurn(action, combatantId, combat = combatOfScene(canvas?.scene)) {
   if ( pending || !combat || !combatantId ) return null;
   pending = true;
@@ -116,7 +101,6 @@ export async function requestTurn(action, combatantId, combat = combatOfScene(ca
   }
 }
 
-/** Keybinding: start the only available turn, or pass the turn being played. */
 export function passMyTurn() {
   const combat = combatOfScene(canvas?.scene);
   const info = combatInfo(combat);

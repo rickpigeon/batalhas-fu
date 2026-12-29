@@ -1,11 +1,3 @@
-/**
- * Batalhas FU: weather and mana drawn over a battle scene, on every client.
- *
- * One <canvas> carries the particles (rain, snow, sand, leaves, embers, motes, birds, meteors...), and a
- * few CSS layers carry what is better as a wash (tint, vignette, fog banks, ground mist, aurora, light
- * rays, mana glow, haze and the lightning flash). It lives in the overlay's "ambient" layer, below the
- * plates and the turn bar, and only runs while a battle scene is shown.
- */
 import { ELEMENTS, hexToRgb } from "./constants.mjs";
 import { TINTS } from "./climate.mjs";
 
@@ -17,12 +9,7 @@ const rgba = (hex, a) => {
   return `rgba(${r},${g},${b},${a})`;
 };
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Sprites                                                                                          */
-/* ---------------------------------------------------------------------------------------------- */
-
 const sprites = new Map();
-/** A soft round glow of a colour (white core), cached. */
 function glow(hex, size = 32, core = true) {
   const key = `${hex}|${size}|${core}`;
   if ( sprites.has(key) ) return sprites.get(key);
@@ -38,12 +25,6 @@ function glow(hex, size = 32, core = true) {
   sprites.set(key, c);
   return c;
 }
-
-/* ---------------------------------------------------------------------------------------------- */
-/* Particle kinds                                                                                   */
-/* Each kind: n (count at intensity 1), make(p, s, first), step(p, dt, s) -> false to respawn,        */
-/* draw(ctx, list, s). `s` = { w, h, t, wind, k, opt }.                                              */
-/* ---------------------------------------------------------------------------------------------- */
 
 function fallingStreaks({ n, spd, len, width, color, alpha, slant = 1 }) {
   return {
@@ -142,7 +123,6 @@ function horizontal({ n, spd, len, width, color, alpha }) {
   };
 }
 
-/** Floating motes (dust, pollen, fireflies, spores, sparkles, mana). */
 function motes({ n, color, r, alpha = 1, blink = 0, rise = [0, 0], area = [0, 1], star = false, square = false }) {
   return {
     n,
@@ -196,7 +176,6 @@ function motes({ n, color, r, alpha = 1, blink = 0, rise = [0, 0], area = [0, 1]
   };
 }
 
-/** Falling flat shapes that flutter (leaves, petals, feathers). */
 function flutter({ n, colors, size, spd, kind }) {
   return {
     n,
@@ -399,7 +378,6 @@ const KINDS = {
   meteoros: streakers({ every: [1.5, 4], speed: [450, 750], tail: [260, 420], head: "#ffd27a", tailColor: "#ff7a2a", size: 26 })
 };
 
-/* Tumbleweed sprites: a ball of dry twigs, drawn once (a few variants). */
 const weeds = [];
 function weedSprite(i) {
   if ( weeds[i] ) return weeds[i];
@@ -409,7 +387,6 @@ function weedSprite(i) {
   const x = c.getContext("2d");
   const tones = ["#6b4a22", "#8f6a36", "#4a3218", "#b8904e", "#d9b878"];
   x.lineCap = "round";
-  /* a faint body so the ball reads as a ball */
   const body = x.createRadialGradient(cx, cx, R * 0.2, cx, cx, R);
   body.addColorStop(0, "rgba(120, 88, 44, .35)");
   body.addColorStop(1, "rgba(120, 88, 44, .05)");
@@ -427,7 +404,6 @@ function weedSprite(i) {
     x.arc(cx + ox, cx + oy, rr, a0, a0 + 0.6 + Math.random() * 2.4);
     x.stroke();
   }
-  /* twigs poking out */
   for ( let k = 0; k < 14; k++ ) {
     const a = Math.random() * TAU, r0 = R * 0.75, r1 = R * (0.95 + Math.random() * 0.1);
     x.strokeStyle = tones[k % 3];
@@ -442,7 +418,6 @@ function weedSprite(i) {
   return c;
 }
 
-/** Tumbleweeds rolling and hopping across the ground, raising a little dust when they land. */
 function tumbleweeds() {
   return {
     n: 0,
@@ -476,7 +451,6 @@ function tumbleweeds() {
     },
     draw(ctx, list) {
       for ( const p of list ) {
-        /* shadow on the ground, smaller while in the air */
         const air = Math.min(1, -p.y / 120);
         ctx.globalAlpha = 0.28 * (1 - air * 0.6);
         ctx.fillStyle = "#1a1208";
@@ -534,7 +508,6 @@ function bubbles(colors, n) {
   };
 }
 
-/** Occasional groups that cross the screen (birds, bats). */
 function fliers({ every, flock, size, speed, color, flap, band, erratic = false }) {
   return {
     n: 0,
@@ -576,7 +549,6 @@ function fliers({ every, flock, size, speed, color, flap, band, erratic = false 
   };
 }
 
-/** Occasional streaks with a tail (shooting stars, meteors). */
 function streakers({ every, speed, tail, head, tailColor, size }) {
   return {
     n: 0,
@@ -615,10 +587,6 @@ function streakers({ every, speed, tail, head, tailColor, size }) {
     }
   };
 }
-
-/* ---------------------------------------------------------------------------------------------- */
-/* Mana                                                                                             */
-/* ---------------------------------------------------------------------------------------------- */
 
 function manaKinds(el) {
   const c = ELEMENTS[el]?.color ?? "#ffffff";
@@ -768,10 +736,6 @@ function swirls(color) {
   };
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Lightning                                                                                        */
-/* ---------------------------------------------------------------------------------------------- */
-
 function boltPath(s) {
   const pts = [[rand(s.w * 0.1, s.w * 0.9), -10]];
   const end = rand(s.h * 0.35, s.h * 0.75);
@@ -790,10 +754,6 @@ function boltPath(s) {
   return { pts, branch, life: 0, max: 0.32 };
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Engine                                                                                           */
-/* ---------------------------------------------------------------------------------------------- */
-
 export const Weather = {
   box: null,
   canvas: null,
@@ -807,12 +767,6 @@ export const Weather = {
   climate: null,
   flashEl: null,
 
-  /**
-   * Show a climate in `box` (the overlay's ambient layer).
-   * @param {HTMLElement} box
-   * @param {object} climate normalized ({ mana, layers, tint, intensity, wind })
-   * @param {{motion?: boolean}} [opts] motion false = only the still washes (tint, glow), no particles
-   */
   apply(box, climate, { motion = true } = {}) {
     this.stop();
     this.box = box;
@@ -827,7 +781,6 @@ export const Weather = {
       box.append(el);
       return el;
     };
-    /* washes */
     const tint = TINTS[climate.tint];
     if ( tint?.color ) add("bfu-wx-tint", `background:${tint.color}`);
     if ( tint?.vignette ) add("bfu-wx-vignette", `--v:${tint.vignette}`);
@@ -840,7 +793,6 @@ export const Weather = {
     for ( const c of hazes ) add("bfu-wx-haze", `background:${c};opacity:${Math.min(1, 0.6 + k * 0.3)}`);
     if ( climate.mana.includes("dark") ) add("bfu-wx-vignette", "--v:rgba(20, 0, 30, .6)");
     if ( climate.mana.includes("ice") ) add("bfu-wx-vignette frost", "--v:rgba(200, 240, 255, .5)");
-    /* mana glow on the ground, one spot per element */
     climate.mana.forEach((el, i, all) => {
       const c = ELEMENTS[el]?.color ?? "#ffffff";
       const x = all.length === 1 ? 50 : 15 + (70 * i) / (all.length - 1);
@@ -854,7 +806,6 @@ export const Weather = {
     box.classList.toggle("still", !motion);
     if ( !motion ) return;
 
-    /* particles */
     const kinds = [];
     for ( const key of climate.layers ) if ( KINDS[key] ) kinds.push(KINDS[key]);
     for ( const el of climate.mana ) kinds.push(...manaKinds(el));

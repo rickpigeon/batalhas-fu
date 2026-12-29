@@ -1,25 +1,18 @@
-/**
- * Batalhas FU: the GM's turn window ("Turnos da batalha"), a normal Foundry window that can be moved and
- * resized. It drives the system's combat (FUCombat): start/end a combatant's turn, "end and pass" (ends the
- * turn and starts the first available combatant of the side whose turn it is), next round, and a manual
- * switch of the side whose turn it is (FUCombat#setCurrentTurn) for when the table needs it.
- */
-import { FRIENDLY, HOSTILE, MODULE_ID, MODULE_TITLE, escapeHTML, isGM, wait } from "./constants.mjs";
+import { FRIENDLY, HOSTILE, MODULE_ID, MODULE_TITLE, SOCKET, escapeHTML, isGM, wait } from "./constants.mjs";
 import { battleFlags, setting } from "./store.mjs";
 import { combatInfo, combatOfScene, endTurnOf, startTurnOf, statsOf } from "./fu-data.mjs";
 import { HUD } from "./hud.mjs";
-import { SOCKET } from "./constants.mjs";
+import { meterStyle, paint } from "./dom.mjs";
 import { guard, reportError } from "./errors.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const APP_ID = `${MODULE_ID}-turnos`;
-const pct = (v, m) => (m > 0 ? Math.max(0, Math.min(100, (v / m) * 100)) : 0);
 
 export class TurnControlApp extends ApplicationV2 {
   static DEFAULT_OPTIONS = {
     id: APP_ID,
     classes: ["batalhas-fu", "bfu-turns"],
-    window: { title: "Turnos da batalha", icon: "fa-solid fa-hourglass-half", resizable: true },
+    window: { title: "Turnos da batalha", icon: "bfu-ic bfu-ic-hourglass", resizable: true },
     position: { width: 380, height: 600 }
   };
 
@@ -80,15 +73,15 @@ export class TurnControlApp extends ApplicationV2 {
       const combat = this.combat();
       const info = combatInfo(combat);
       if ( !battleFlags(scene) && !combat ) {
-        this.root.innerHTML = `<div class="bfu-t-empty"><i class="fa-solid fa-dove"></i><p>A cena que você está vendo não tem batalha nem combate.</p></div>`;
+        paint(this.root, `<div class="bfu-t-empty"><i class="bfu-ic bfu-ic-bird"></i><p>A cena que você está vendo não tem batalha nem combate.</p></div>`);
         return;
       }
       if ( !info ) {
-        this.root.innerHTML = `<div class="bfu-t-empty"><i class="fa-solid fa-hourglass"></i><p>Sem combate nesta cena.</p></div>`;
+        paint(this.root, `<div class="bfu-t-empty"><i class="bfu-ic bfu-ic-hourglass"></i><p>Sem combate nesta cena.</p></div>`);
         return;
       }
       const side = info.faction;
-      const sideLabel = !info.started ? "Combate não começou" : side === FRIENDLY ? "Vez do grupo" : side === HOSTILE ? "Vez dos inimigos" : "—";
+      const sideLabel = !info.started ? "Combate não começou" : side === FRIENDLY ? "Vez do grupo" : side === HOSTILE ? "Vez dos inimigos" : "Lado da vez indefinido";
       const acting = info.actingId ? info.combatants.find(c => c.id === info.actingId) : null;
       const row = c => {
         const st = statsOf(c.actor, c.token);
@@ -97,41 +90,40 @@ export class TurnControlApp extends ApplicationV2 {
         const cls = ["bfu-t-row", isActing ? "acting" : "", c.defeated ? "defeated" : "", info.started && c.left <= 0 && !c.defeated ? "done" : "",
           st.crisis ? "crisis" : "", c.hidden ? "hidden" : "", canStart && c.faction === side ? "suggested" : ""].filter(Boolean).join(" ");
         const action = isActing
-          ? `<button type="button" class="bfu-t-act end" data-t="end" title="Encerrar o turno"><i class="fa-solid fa-stop"></i></button>`
-          : canStart ? `<button type="button" class="bfu-t-act" data-t="start" data-cid="${c.id}" title="Começar o turno"><i class="fa-solid fa-play"></i></button>` : "";
+          ? `<button type="button" class="bfu-t-act end" data-t="end" title="Encerrar o turno" aria-label="Encerrar o turno de ${escapeHTML(c.name)}"><i class="bfu-ic bfu-ic-stop"></i></button>`
+          : canStart ? `<button type="button" class="bfu-t-act" data-t="start" data-cid="${c.id}" title="Começar o turno" aria-label="Começar o turno de ${escapeHTML(c.name)}"><i class="bfu-ic bfu-ic-play"></i></button>` : "";
         const pips = info.started ? `<span class="bfu-t-pips">${"<i></i>".repeat(Math.max(0, c.left))}${"<i class=\"off\"></i>".repeat(Math.max(0, c.total - c.left))}</span>` : "";
         return `<div class="${cls}" data-cid="${c.id}">`
           + `<img src="${escapeHTML(c.img)}" alt="" data-t="pan" data-cid="${c.id}" title="Mostrar no mapa">`
-          + `<div class="bfu-t-info"><div class="bfu-t-name"><span data-t="pan" data-cid="${c.id}">${escapeHTML(c.name)}</span>${c.hidden ? ` <i class="fa-solid fa-eye-slash" title="Oculto"></i>` : ""}${pips}</div>`
-          + (st.hp ? `<div class="bfu-t-bar hp"><i style="width:${pct(st.hp.value, st.hp.max)}%"></i><b>PV ${st.hp.value}/${st.hp.max}</b></div>` : "")
-          + (st.mp ? `<div class="bfu-t-bar mp"><i style="width:${pct(st.mp.value, st.mp.max)}%"></i><b>PM ${st.mp.value}/${st.mp.max}</b></div>` : "")
+          + `<div class="bfu-t-info"><div class="bfu-t-name"><button type="button" class="bfu-t-find" data-t="pan" data-cid="${c.id}" title="Mostrar no mapa">${escapeHTML(c.name)}</button>${c.hidden ? ` <i class="bfu-ic bfu-ic-eye-off" title="Oculto"></i>` : ""}${pips}</div>`
+          + (st.hp ? `<div class="bfu-t-bar hp"><i style="${meterStyle(st.hp.value, st.hp.max)}"></i><b>PV ${st.hp.value}/${st.hp.max}</b></div>` : "")
+          + (st.mp ? `<div class="bfu-t-bar mp"><i style="${meterStyle(st.mp.value, st.mp.max)}"></i><b>PM ${st.mp.value}/${st.mp.max}</b></div>` : "")
           + `</div>${action}</div>`;
       };
       const list = faction => info.combatants.filter(c => c.faction === faction).map(row).join("") || `<p class="bfu-t-none">Ninguém</p>`;
       let buttons = "";
-      if ( !info.started ) buttons += `<button type="button" class="bfu-t-main" data-t="startCombat"><i class="fa-solid fa-play"></i> Começar o combate</button>`;
+      if ( !info.started ) buttons += `<button type="button" class="bfu-t-main" data-t="startCombat"><i class="bfu-ic bfu-ic-play"></i> Começar o combate</button>`;
       else if ( acting ) {
-        buttons += `<button type="button" data-t="end"><i class="fa-solid fa-stop"></i> Encerrar turno</button>`;
-        buttons += `<button type="button" class="bfu-t-main" data-t="endPass" title="Encerra o turno de ${escapeHTML(acting.name)} e já começa o próximo do lado da vez"><i class="fa-solid fa-forward-step"></i> Encerrar e passar</button>`;
+        buttons += `<button type="button" data-t="end"><i class="bfu-ic bfu-ic-stop"></i> Encerrar turno</button>`;
+        buttons += `<button type="button" class="bfu-t-main" data-t="endPass" title="Encerra o turno de ${escapeHTML(acting.name)} e já começa o próximo do lado da vez"><i class="bfu-ic bfu-ic-skip-forward"></i> Encerrar e passar</button>`;
       }
-      else if ( info.outOfTurns ) buttons += `<button type="button" class="bfu-t-main" data-t="round"><i class="fa-solid fa-forward"></i> Próxima rodada</button>`;
-      else buttons += `<button type="button" class="bfu-t-main" data-t="next" title="Começa o turno do primeiro disponível do lado da vez"><i class="fa-solid fa-play"></i> Começar o próximo</button>`;
-      if ( info.started && !info.outOfTurns ) buttons += `<button type="button" data-t="round" title="Pular para a próxima rodada"><i class="fa-solid fa-forward"></i></button>`;
-      /* every foe down: the next step is the ending screen */
+      else if ( info.outOfTurns ) buttons += `<button type="button" class="bfu-t-main" data-t="round"><i class="bfu-ic bfu-ic-fast-forward"></i> Próxima rodada</button>`;
+      else buttons += `<button type="button" class="bfu-t-main" data-t="next" title="Começa o turno do primeiro disponível do lado da vez"><i class="bfu-ic bfu-ic-play"></i> Começar o próximo</button>`;
+      if ( info.started && !info.outOfTurns ) buttons += `<button type="button" data-t="round" title="Pular para a próxima rodada" aria-label="Pular para a próxima rodada"><i class="bfu-ic bfu-ic-fast-forward"></i></button>`;
       const foes = info.combatants.filter(c => c.faction === HOSTILE);
       const won = info.started && foes.length > 0 && foes.every(c => c.defeated);
       const finish = won
-        ? `<div class="bfu-t-btns"><button type="button" class="bfu-t-main bfu-t-won" data-t="finish" title="Abre Encerrar a batalha (tela de vitória e volta à cena anterior)"><i class="fa-solid fa-trophy"></i> Vitória! Encerrar a batalha…</button></div>`
+        ? `<div class="bfu-t-btns"><button type="button" class="bfu-t-main bfu-t-won" data-t="finish" title="Abre Encerrar a batalha (tela de vitória e volta à cena anterior)"><i class="bfu-ic bfu-ic-trophy"></i> Vitória! Encerrar a batalha…</button></div>`
         : "";
-      this.root.innerHTML = `
+      paint(this.root, `
         <header class="bfu-t-head">
           <div class="bfu-t-round"><small>Rodada</small><b>${info.started ? info.round : 0}</b></div>
           <div class="bfu-t-side ${side === FRIENDLY ? "party" : side === HOSTILE ? "foes" : ""}">${sideLabel}${acting ? `<small>agindo: ${escapeHTML(acting.name)}</small>` : ""}</div>
-          ${info.started && info.fu ? `<button type="button" class="bfu-t-swap" data-t="swap" title="Trocar o lado da vez (correção manual)"><i class="fa-solid fa-right-left"></i></button>` : ""}
+          ${info.started && info.fu ? `<button type="button" class="bfu-t-swap" data-t="swap" title="Trocar o lado da vez (correção manual)" aria-label="Trocar o lado da vez"><i class="bfu-ic bfu-ic-arrow-left-right"></i></button>` : ""}
         </header>
         <div class="bfu-t-cols">
-          <section class="bfu-t-list party${side === FRIENDLY ? " now" : ""}"><h4><i class="fa-solid fa-shield-halved"></i> Grupo</h4>${list(FRIENDLY)}</section>
-          <section class="bfu-t-list foes${side === HOSTILE ? " now" : ""}"><h4><i class="fa-solid fa-skull"></i> Inimigos</h4>${list(HOSTILE)}</section>
+          <section class="bfu-t-list party${side === FRIENDLY ? " now" : ""}"><h4><i class="bfu-ic bfu-ic-shield-half"></i> Grupo</h4>${list(FRIENDLY)}</section>
+          <section class="bfu-t-list foes${side === HOSTILE ? " now" : ""}"><h4><i class="bfu-ic bfu-ic-skull"></i> Inimigos</h4>${list(HOSTILE)}</section>
         </div>
         <footer class="bfu-t-foot">
           ${finish}
@@ -139,11 +131,11 @@ export class TurnControlApp extends ApplicationV2 {
           <div class="bfu-t-btns small">
             <button type="button" data-t="bannerParty">Faixa: grupo</button>
             <button type="button" data-t="bannerFoes">Faixa: inimigos</button>
-            <button type="button" data-t="climate" title="Clima e mana da batalha"><i class="fa-solid fa-cloud-sun-rain"></i> Clima</button>
-            ${won ? "" : `<button type="button" data-t="finish" title="Encerrar a batalha (tela de encerramento e volta à cena anterior)"><i class="fa-solid fa-flag-checkered"></i></button>`}
-            <button type="button" data-t="panel" title="Painel do Batalhas FU"><i class="fa-solid fa-gear"></i></button>
+            <button type="button" data-t="climate" title="Clima e mana da batalha"><i class="bfu-ic bfu-ic-cloud-sun-rain"></i> Clima</button>
+            ${won ? "" : `<button type="button" data-t="finish" title="Encerrar a batalha (tela de encerramento e volta à cena anterior)" aria-label="Encerrar a batalha"><i class="bfu-ic bfu-ic-flag"></i></button>`}
+            <button type="button" data-t="panel" title="Painel do Batalhas FU" aria-label="Painel do Batalhas FU"><i class="bfu-ic bfu-ic-settings"></i></button>
           </div>
-        </footer>`;
+        </footer>`);
     } catch ( err ) {
       reportError(err, "janela de turnos");
     }
@@ -158,7 +150,6 @@ export class TurnControlApp extends ApplicationV2 {
     if ( t === "panel" ) return (await import("./panel-app.mjs")).BattlePanel.open("atual");
     if ( t === "finish" ) {
       const app = (await import("./panel-app.mjs")).BattlePanel.open("atual");
-      /* bring the "Encerrar a batalha" box into view (the panel may still be rendering) */
       setTimeout(() => app?.root?.querySelector(".bfu-end")?.scrollIntoView({ block: "center", behavior: "smooth" }), 250);
       return app;
     }
@@ -193,7 +184,6 @@ export class TurnControlApp extends ApplicationV2 {
     }
   }
 
-  /** Start the first available combatant of the side whose turn it is (top to bottom on the map). */
   async startNext(combat) {
     const info = combatInfo(combat);
     if ( !info?.started || info.actingId ) return;

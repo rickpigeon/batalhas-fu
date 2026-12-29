@@ -1,16 +1,5 @@
-/**
- * Batalhas FU: where everybody stands. Pure math, shared by the background generator (card slots on the
- * table, clear areas on the field) and by the token placement, so both always line up.
- * All coordinates are scene pixels (SCENE_W x SCENE_H); positions are token centres.
- */
 import { GRID, SCENE_H, SCENE_W } from "./constants.mjs";
 
-/**
- * Field (side view): the party in a staggered column on the right, the foes mirrored on the left.
- * @param {number} count
- * @param {"party"|"foes"} side
- * @returns {{x:number,y:number,row:number,col:number}[]}
- */
 export function fieldSlots(count, side) {
   const n = Math.max(0, count | 0);
   if ( !n ) return [];
@@ -29,39 +18,25 @@ export function fieldSlots(count, side) {
   return out;
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Table                                                                                            */
-/* ---------------------------------------------------------------------------------------------- */
-
-/** The play mat (scene pixels). */
 export const MAT = { x: SCENE_W * 0.13, y: SCENE_H * 0.05, w: SCENE_W * 0.74, h: SCENE_H * 0.9 };
 const ROW_W = SCENE_W * 0.72;
-const HALF_H = SCENE_H / 2 - MAT.y - 40; /* free height of one half of the mat */
-const RATIO = 1.5; /* card height / width */
+const HALF_H = SCENE_H / 2 - MAT.y - 40;
+const RATIO = 1.5;
 const round2 = n => Math.round(n * 100) / 100;
 
-/** Rows and columns of one side in the "colunas" arrangement. */
 function columnGrid(n) {
   const rows = Math.min(n, Math.max(3, Math.ceil(Math.sqrt(n * 1.5))));
   return { rows, cols: Math.ceil(n / rows) };
 }
 
-/** Arc geometry of the "leque" arrangement for n cards of width w (grid units). */
 function fan(n, w, gap) {
   const step = n > 1 ? Math.min(9, 48 / (n - 1)) * (Math.PI / 180) : 0;
-  /* the lower corners of neighbouring cards come closer as they turn: leave room for the counters */
   const spacing = (w + gap) * GRID + (w * RATIO * GRID / 2) * Math.sin(step);
   const R = step ? spacing / step : 0;
   const maxA = step * (n - 1) / 2;
   return { step, R, maxA, width: 2 * R * Math.sin(maxA) + w * GRID * Math.cos(maxA) + w * RATIO * GRID * Math.sin(maxA), lift: R * (1 - Math.cos(maxA)) };
 }
 
-/**
- * Card size (grid units) for both sides, so the larger side fits on the mat.
- * @param {number} partyCount
- * @param {number} foeCount
- * @param {string} [arrangement]
- */
 export function tableCardSize(partyCount, foeCount, arrangement = "linha") {
   const most = Math.max(1, partyCount, foeCount);
   const gap = 0.32;
@@ -92,15 +67,6 @@ export function tableCardSize(partyCount, foeCount, arrangement = "linha") {
   return { w: round2(w), h: round2(w * RATIO), gap };
 }
 
-/**
- * Table (top view): where each card of one side lies.
- * Foes are on the upper half and the party on the lower half (or left/right in "colunas").
- * @param {number} count
- * @param {"party"|"foes"} side
- * @param {{w:number,h:number,gap:number}} size  grid units
- * @param {string} [arrangement]
- * @returns {{x:number,y:number,w:number,h:number,rot:number}[]} centre and size in pixels, rotation in degrees
- */
 export function tableSlots(count, side, size, arrangement = "linha") {
   const n = Math.max(0, count | 0);
   if ( !n ) return [];
@@ -116,7 +82,6 @@ export function tableSlots(count, side, size, arrangement = "linha") {
   switch ( arrangement ) {
     case "leque": {
       const f = fan(n, size.w, size.gap);
-      /* the party's hand opens upwards (the middle card is the highest); the foes' hand opens downwards */
       const yMid = party ? rowY - f.lift / 2 : rowY + f.lift / 2;
       pts = Array.from({ length: n }, (_, i) => {
         const a = (i - (n - 1) / 2) * f.step;
@@ -139,7 +104,6 @@ export function tableSlots(count, side, size, arrangement = "linha") {
       const back = Math.ceil(n / 2), front = n - back;
       const dy = (h + gap) / 2;
       const mid = party ? (SCENE_H / 2 + MAT.y + MAT.h) / 2 : (MAT.y + SCENE_H / 2) / 2;
-      /* the front row is the one nearer the battle line */
       const yBack = party ? mid + dy : mid - dy, yFront = party ? mid - dy : mid + dy;
       pts = [...row(back, yBack), ...row(front, yFront, back === front ? (w + gap) / 2 : 0)];
       break;

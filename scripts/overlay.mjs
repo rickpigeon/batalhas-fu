@@ -1,9 +1,3 @@
-/**
- * Batalhas FU: the DOM layer above the canvas (one per client). Layers, bottom to top:
- *   ambient (biome particles) · plates (stats under each token) · fx (own animations, damage numbers)
- *   · ui (turn bar, banners) · intro (the opening with cards)
- * Everything has pointer-events: none except the turn bar buttons.
- */
 import { MODULE_ID } from "./constants.mjs";
 import { setting } from "./store.mjs";
 
@@ -21,12 +15,10 @@ export function overlay() {
 
 export const layer = name => overlay().querySelector(`.bfu-${name}`);
 
-/** Players see the animated HUD only when the GM allows it. */
 export function canSeeHud() {
   return Boolean(game.user?.isGM) || Boolean(setting("hudJogadores", true));
 }
 
-/** Screen rectangle of a token (client pixels), following its animation; null when not on the canvas. */
 export function tokenRect(tokenOrId) {
   const t = typeof tokenOrId === "string" ? canvas?.tokens?.get(tokenOrId) : tokenOrId;
   if ( !t || !canvas?.ready ) return null;

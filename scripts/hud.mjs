@@ -1,15 +1,3 @@
-/**
- * Batalhas FU: the battle HUD of every client, shown while the viewed scene is a battle scene.
- *
- *   turn bar (top)   party portraits · round diamond (points to the side whose turn it is) · foe portraits
- *   plates           name, HP and MP under each token (field) or HP/MP badges on each card (table)
- *   side glow        a breathing light on the side whose turn it is
- *   banners          "Vez do grupo", "Vez dos inimigos", round, acting combatant, victory
- *   ambient          biome particles (+ mana motes)
- *   party panel      bottom panel with the party's HP/MP/IP (field layout, can be folded)
- *
- * The GM uses the bar to start the combat, start/end turns and go to the next round (system API).
- */
 import { BIOMES, FRIENDLY, HOSTILE, MODULE_ID, MODULE_TITLE, escapeHTML } from "./constants.mjs";
 import { battleFlags, setting } from "./store.mjs";
 import { combatInfo, combatOfScene, endTurnOf, portraitOf, startTurnOf, statsOf, statusIcons } from "./fu-data.mjs";
@@ -19,8 +7,8 @@ import { backends } from "./fx.mjs";
 import { climateOf } from "./climate.mjs";
 import { Weather } from "./weather.mjs";
 import { requestTurn, turnChoices } from "./player-turns.mjs";
+import { meterStyle, paint, reducedMotion } from "./dom.mjs";
 
-/** Card display options of a battle (older battles: badges in the corners, everything on). */
 function cardOptions(flags) {
   const i = flags?.cardInfo ?? {};
   const on = v => v !== false;
@@ -30,25 +18,22 @@ function cardOptions(flags) {
     info: { name: on(i.name), hp: on(i.hp), mp: on(i.mp), ip: on(i.ip), status: on(i.status) }
   };
 }
-const reducedMotion = () => Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
 
-/** A player's turn buttons: "Passar a vez" while their combatant acts, "Agir: X" when one can start. */
 function playerButtons(choices) {
   if ( !choices ) return "";
   if ( choices.end ) {
     return `<button type="button" class="bfu-btn mine" data-bfu="pass" data-cid="${choices.end.id}" title="Encerra o turno de ${escapeHTML(choices.end.name)}">`
-      + `<i class="fa-solid fa-forward-step"></i> Passar a vez</button>`;
+      + `<i class="bfu-ic bfu-ic-skip-forward"></i> Passar a vez</button>`;
   }
   if ( choices.start.length === 1 ) {
     const c = choices.start[0];
     return `<button type="button" class="bfu-btn mine" data-bfu="act" data-cid="${c.id}" title="Começa o turno de ${escapeHTML(c.name)}">`
-      + `<i class="fa-solid fa-play"></i> Agir: <span class="bfu-btn-name">${escapeHTML(c.name)}</span></button>`;
+      + `<i class="bfu-ic bfu-ic-play"></i> Agir: <span class="bfu-btn-name">${escapeHTML(c.name)}</span></button>`;
   }
   if ( choices.start.length > 1 ) return `<span class="bfu-pick">Clique no retrato de quem vai agir</span>`;
   return "";
 }
 
-/** A player clicked the bar (or the small dock): ask the GM to start or end the turn. */
 function playerClick(ev, combat) {
   const btn = ev.target.closest("[data-bfu]");
   if ( btn?.dataset.bfu === "pass" ) return requestTurn("end", btn.dataset.cid, combat);
@@ -58,8 +43,23 @@ function playerClick(ev, combat) {
   return null;
 }
 
+const BANNER_REST = "translate(0, -50%) skewX(-12deg)";
+const STILL_BANNER = [
+  { opacity: 0, transform: BANNER_REST },
+  { offset: 0.12, opacity: 1, transform: BANNER_REST },
+  { offset: 0.85, opacity: 1, transform: BANNER_REST },
+  { opacity: 0, transform: BANNER_REST }
+];
+
+const placed = new WeakMap();
+const px = v => `${v.toFixed(1)}px`;
+function place(el, css) {
+  if ( placed.get(el) === css ) return;
+  placed.set(el, css);
+  el.style.cssText = css;
+}
+
 const PANEL_KEY = `${MODULE_ID}.painel`;
-const pct = (v, m) => (m > 0 ? Math.max(0, Math.min(100, (v / m) * 100)) : 0);
 
 export const HUD = {
   scene: null,
@@ -71,10 +71,6 @@ export const HUD = {
   ambientKey: "",
   bannerChain: Promise.resolve(),
   barBound: false,
-
-  /* ------------------------------------------------------------------------------------------ */
-  /* Lifecycle                                                                                    */
-  /* ------------------------------------------------------------------------------------------ */
 
   refresh() {
     try {
@@ -103,7 +99,6 @@ export const HUD = {
     }
   },
 
-  /** The animated HUD is hidden from this player, but the weather is part of the scene: keep it. */
   weatherOnly(scene, flags) {
     if ( !this.ambientOnly || this.scene?.id !== scene.id ) this.teardown();
     this.ambientOnly = true;
@@ -114,10 +109,6 @@ export const HUD = {
     this.renderDock();
   },
 
-  /**
-   * The GM hid the animated HUD from players, but they may still drive their turns: a small dock at the
-   * bottom shows "Agir" / "Passar a vez" only while there is something to click.
-   */
   renderDock() {
     const ui = layer("ui");
     let dock = ui.querySelector(".bfu-dock");
@@ -163,21 +154,12 @@ export const HUD = {
 
   startLoop() {
     if ( this.raf ) return;
-    let last = "";
     const tick = () => {
       this.raf = requestAnimationFrame(tick);
-      if ( !canvas?.ready || !this.scene ) return;
-      const st = canvas.stage?.worldTransform;
-      const sig = st ? `${st.a.toFixed(4)}|${st.tx.toFixed(1)}|${st.ty.toFixed(1)}` : "";
-      this.positionPlates(sig !== last);
-      last = sig;
+      if ( canvas?.ready && this.scene ) this.positionPlates();
     };
     this.raf = requestAnimationFrame(tick);
   },
-
-  /* ------------------------------------------------------------------------------------------ */
-  /* Turn bar                                                                                     */
-  /* ------------------------------------------------------------------------------------------ */
 
   renderBar() {
     const ui = layer("ui");
@@ -192,12 +174,11 @@ export const HUD = {
     const gm = game.user.isGM;
     if ( !info ) {
       bar.dataset.faction = "";
-      bar.innerHTML = `<div class="bfu-core"><div class="bfu-diamond"><span class="bfu-round-label">Batalha</span><span class="bfu-round">—</span></div>`
-        + `<div class="bfu-turnlabel">${gm ? "Sem combate nesta cena" : "Preparando…"}</div></div>`;
+      paint(bar, `<div class="bfu-core"><div class="bfu-diamond"><i class="bfu-ic bfu-ic-swords"></i></div>`
+        + `<div class="bfu-turnlabel">${gm ? "Sem combate nesta cena" : "Preparando…"}</div></div>`);
       return;
     }
     const visible = info.combatants.filter(c => gm || !c.hidden);
-    /* players: the combatants they may start or end now (setting "jogadoresTurnos") */
     const choices = gm ? null : turnChoices(info);
     const canStart = new Set((choices?.start ?? []).map(c => c.id));
     const canEnd = choices?.end?.id ?? null;
@@ -208,28 +189,28 @@ export const HUD = {
         st.crisis ? "crisis" : "", c.hidden ? "hidden" : "", mine].filter(Boolean).join(" ");
       const pips = info.started && c.total > 1 || (info.fu && info.started) ? `<span class="bfu-pips">${"<i></i>".repeat(Math.max(0, c.left))}${"<i class=\"off\"></i>".repeat(Math.max(0, c.total - c.left))}</span>` : "";
       const tip = mine === "can-act" ? `${c.name}: clique para começar o turno` : mine === "can-end" ? `${c.name}: clique para passar a vez` : c.name;
-      return `<button type="button" class="${cls}" data-cid="${c.id}" title="${escapeHTML(tip)}"${gm || mine ? "" : " tabindex=\"-1\""}>`
+      return `<button type="button" class="${cls}" data-cid="${c.id}" title="${escapeHTML(tip)}" aria-label="${escapeHTML(tip)}"${gm || mine ? "" : " tabindex=\"-1\""}>`
         + `<span class="bfu-pt-frame"><img src="${escapeHTML(c.img)}" alt=""></span>${pips}</button>`;
     }).join("");
     const faction = info.faction;
+    const acting = info.actingId ? info.combatants.find(c => c.id === info.actingId) : null;
     const label = !info.started ? (gm ? "Combate pronto" : "A batalha vai começar")
-      : info.actingId ? `Vez de ${escapeHTML(info.combatants.find(c => c.id === info.actingId)?.name ?? "")}`
+      : acting && (gm || !acting.hidden) ? `Vez de ${escapeHTML(acting.name)}`
         : faction === FRIENDLY ? "Vez do grupo" : faction === HOSTILE ? "Vez dos inimigos" : "";
     let buttons = "";
     if ( gm ) {
-      if ( !info.started ) buttons = `<button type="button" class="bfu-btn" data-bfu="start"><i class="fa-solid fa-play"></i> Começar</button>`;
-      else if ( info.actingId ) buttons = `<button type="button" class="bfu-btn" data-bfu="end"><i class="fa-solid fa-flag-checkered"></i> Encerrar turno</button>`;
-      else if ( info.outOfTurns ) buttons = `<button type="button" class="bfu-btn" data-bfu="round"><i class="fa-solid fa-forward"></i> Próxima rodada</button>`;
+      if ( !info.started ) buttons = `<button type="button" class="bfu-btn" data-bfu="start"><i class="bfu-ic bfu-ic-play"></i> Começar</button>`;
+      else if ( info.actingId ) buttons = `<button type="button" class="bfu-btn" data-bfu="end"><i class="bfu-ic bfu-ic-flag"></i> Encerrar turno</button>`;
+      else if ( info.outOfTurns ) buttons = `<button type="button" class="bfu-btn" data-bfu="round"><i class="bfu-ic bfu-ic-fast-forward"></i> Próxima rodada</button>`;
     }
     else buttons = playerButtons(choices);
     const layout = this.flags?.layout ?? "campo";
     bar.dataset.faction = info.started ? faction ?? "" : "";
     bar.dataset.layout = layout;
-    /* field: party on the right, foes on the left (as on the battlefield); table: foes on the left too */
-    bar.innerHTML = `<div class="bfu-team foes">${team(HOSTILE)}</div>`
+    paint(bar, `<div class="bfu-team foes">${team(HOSTILE)}</div>`
       + `<div class="bfu-core"><div class="bfu-diamond"><span class="bfu-round-label">Rodada</span><span class="bfu-round">${info.started ? info.round : 0}</span><i class="bfu-arrow"></i></div>`
       + `<div class="bfu-turnlabel">${label}</div>${buttons ? `<div class="bfu-btns">${buttons}</div>` : ""}</div>`
-      + `<div class="bfu-team party">${team(FRIENDLY)}</div>`;
+      + `<div class="bfu-team party">${team(FRIENDLY)}</div>`);
     bar.classList.toggle("is-gm", gm);
     bar.classList.toggle("your-turn", Boolean(choices?.end || choices?.start.length));
     const count = visible.length;
@@ -259,10 +240,6 @@ export const HUD = {
     if ( info.faction && c.faction !== info.faction ) ui.notifications.info(`${MODULE_TITLE}: é a vez do outro lado, mas o turno foi iniciado mesmo assim.`);
     return startTurnOf(combat, id);
   },
-
-  /* ------------------------------------------------------------------------------------------ */
-  /* Plates under the tokens / badges on the cards                                                */
-  /* ------------------------------------------------------------------------------------------ */
 
   battleTokens() {
     const scene = this.scene;
@@ -298,9 +275,9 @@ export const HUD = {
       let html;
       if ( layout === "mesa" ) html = this.cardPlate({ doc, actor, st, party, showHP, icons, pips });
       else {
-        const hpBar = st.hp && showHP ? `<div class="bfu-meter thin hp" title="PV ${st.hp.value}/${st.hp.max}"><i style="width:${pct(st.hp.value, st.hp.max)}%"></i></div>` : "";
-        const mpBar = party && st.mp ? `<div class="bfu-meter thin mp" title="PM ${st.mp.value}/${st.mp.max}"><i style="width:${pct(st.mp.value, st.mp.max)}%"></i></div>` : "";
-        html = `<div class="bfu-name">${escapeHTML(doc.name ?? actor?.name ?? "")}${st.crisis ? ` <i class="fa-solid fa-heart-crack" title="Em crise"></i>` : ""}</div>${hpBar}${mpBar}`
+        const hpBar = st.hp && showHP ? `<div class="bfu-meter thin hp" title="PV ${st.hp.value}/${st.hp.max}"><i style="${meterStyle(st.hp.value, st.hp.max)}"></i></div>` : "";
+        const mpBar = party && st.mp ? `<div class="bfu-meter thin mp" title="PM ${st.mp.value}/${st.mp.max}"><i style="${meterStyle(st.mp.value, st.mp.max)}"></i></div>` : "";
+        html = `<div class="bfu-name"><span>${escapeHTML(doc.name ?? actor?.name ?? "")}</span>${st.crisis ? ` <i class="bfu-ic bfu-ic-heart-pulse" title="Em crise"></i>` : ""}</div>${hpBar}${mpBar}`
           + `<div class="bfu-row">${icons ? `<div class="bfu-icons">${icons}</div>` : ""}${pips}</div>`;
       }
       let plate = this.plates.get(t.id);
@@ -321,13 +298,9 @@ export const HUD = {
       plate.remove();
       this.plates.delete(id);
     }
-    this.positionPlates(true);
+    this.positionPlates();
   },
 
-  /**
-   * Cards with another card right under them (columns, two rows): their strip and name go inside the
-   * card instead of below it, so they do not cover the neighbour.
-   */
   tightCards() {
     const gs = canvas?.grid?.size ?? 100;
     const boxes = this.battleTokens().map(t => {
@@ -349,12 +322,6 @@ export const HUD = {
     return out;
   },
 
-  /**
-   * Counters on a table card: HP, MP and IP (Inventory Points, characters only), the name, statuses and
-   * the turns left. "cantos": round badges on the corners (HP bottom-left, MP bottom-right, IP top-right);
-   * "faixa": a strip under the card with the name and HP/MP/IP chips. A generated card already shows the
-   * name, so in the corners the name is drawn only when the token is shown whole.
-   */
   cardPlate({ doc, actor, st, party, showHP, icons, pips }) {
     const { mode, pos, info } = cardOptions(this.flags);
     const name = escapeHTML(doc.name ?? actor?.name ?? "");
@@ -365,10 +332,10 @@ export const HUD = {
     const ip = info.ip && st.ip;
     const statusRow = info.status && icons ? `<div class="bfu-icons">${icons}</div>` : "";
     if ( pos === "faixa" ) {
-      const chips = (hp ? `<span class="bfu-chip hp${st.crisis ? " crisis" : ""}" title="Pontos de Vida"><i class="fa-solid fa-heart"></i>${hpFull}</span>` : "")
-        + (mp ? `<span class="bfu-chip mp" title="Pontos de Mente"><i class="fa-solid fa-brain"></i>${st.mp.value}<small>/${st.mp.max}</small></span>` : "")
-        + (ip ? `<span class="bfu-chip ip" title="Pontos de Inventário"><i class="fa-solid fa-flask"></i>${st.ip.value}<small>/${st.ip.max}</small></span>` : "");
-      return `${statusRow}<div class="bfu-strip">${info.name ? `<div class="bfu-cname">${name}${st.crisis ? ` <i class="fa-solid fa-heart-crack"></i>` : ""}</div>` : ""}`
+      const chips = (hp ? `<span class="bfu-chip hp${st.crisis ? " crisis" : ""}" title="Pontos de Vida"><i class="bfu-ic bfu-ic-heart"></i>${hpFull}</span>` : "")
+        + (mp ? `<span class="bfu-chip mp" title="Pontos de Mente"><i class="bfu-ic bfu-ic-brain"></i>${st.mp.value}<small>/${st.mp.max}</small></span>` : "")
+        + (ip ? `<span class="bfu-chip ip" title="Pontos de Inventário"><i class="bfu-ic bfu-ic-flask"></i>${st.ip.value}<small>/${st.ip.max}</small></span>` : "");
+      return `${statusRow}<div class="bfu-strip">${info.name ? `<div class="bfu-cname">${name}${st.crisis ? ` <i class="bfu-ic bfu-ic-heart-pulse"></i>` : ""}</div>` : ""}`
         + `${chips ? `<div class="bfu-chips">${chips}</div>` : ""}${pips}</div>`;
     }
     const showName = info.name && mode === "token";
@@ -387,31 +354,21 @@ export const HUD = {
     for ( const [id, plate] of this.plates ) {
       const r = tokenRect(id);
       if ( !r ) {
-        plate.style.display = "none";
+        place(plate, "display:none");
         continue;
       }
-      plate.style.display = "";
       if ( layout === "mesa" ) {
-        plate.style.left = `${r.x}px`;
-        plate.style.top = `${r.y}px`;
-        plate.style.width = `${r.w}px`;
-        plate.style.height = `${r.h}px`;
-        plate.style.fontSize = `${Math.max(10, r.w * 0.11)}px`;
         const rot = Number(canvas.tokens?.get(id)?.document?.rotation) || 0;
-        plate.style.transform = rot ? `rotate(${rot}deg)` : "";
+        place(plate, `left:${px(r.x)};top:${px(r.y)};width:${px(r.w)};height:${px(r.h)};font-size:${px(Math.max(10, r.w * 0.11))}${rot ? `;transform:rotate(${rot}deg)` : ""}`);
       }
       else {
-        /* beside the token, on the outer side (party to the right, foes to the left) */
         const party = plate.classList.contains("party");
-        plate.style.left = `${party ? r.x + r.w + 6 : r.x - 6}px`;
-        plate.style.top = `${r.y + r.h * 0.55}px`;
-        plate.style.transform = `translate(${party ? "0" : "-100%"}, -50%) scale(${z.toFixed(3)})`;
-        plate.style.transformOrigin = party ? "0 50%" : "100% 50%";
+        place(plate, `left:${px(party ? r.x + r.w + 6 : r.x - 6)};top:${px(r.y + r.h * 0.55)};`
+          + `transform:translate(${party ? "0" : "-100%"}, -50%) scale(${z.toFixed(3)});transform-origin:${party ? "0 50%" : "100% 50%"}`);
       }
     }
   },
 
-  /** Without Sequencer, a glowing ring at the feet of the acting token (the canvas ring needs Sequencer). */
   positionSpot(layout) {
     const box = layer("plates");
     let spot = box.querySelector(".bfu-spot");
@@ -426,18 +383,11 @@ export const HUD = {
       spot.className = "bfu-spot";
       box.prepend(spot);
     }
-    spot.dataset.faction = acting.faction;
+    if ( spot.dataset.faction !== String(acting.faction) ) spot.dataset.faction = acting.faction;
     const w = layout === "mesa" ? r.w * 1.25 : r.w * 1.15, h = layout === "mesa" ? r.h * 1.12 : r.w * 0.34;
     spot.classList.toggle("card", layout === "mesa");
-    spot.style.left = `${r.cx - w / 2}px`;
-    spot.style.top = `${layout === "mesa" ? r.cy - h / 2 : r.y + r.h * 0.9 - h / 2}px`;
-    spot.style.width = `${w}px`;
-    spot.style.height = `${h}px`;
+    place(spot, `left:${px(r.cx - w / 2)};top:${px(layout === "mesa" ? r.cy - h / 2 : r.y + r.h * 0.9 - h / 2)};width:${px(w)};height:${px(h)}`);
   },
-
-  /* ------------------------------------------------------------------------------------------ */
-  /* Party panel (field)                                                                          */
-  /* ------------------------------------------------------------------------------------------ */
 
   panelOpen() {
     try {
@@ -462,7 +412,7 @@ export const HUD = {
         if ( !ev.target.closest(".bfu-panel-toggle") ) return;
         try {
           localStorage.setItem(PANEL_KEY, this.panelOpen() ? "0" : "1");
-        } catch ( err ) { /* ignore */ }
+        } catch ( err ) { }
         this.renderPanel();
       });
     }
@@ -479,17 +429,14 @@ export const HUD = {
       return `<div class="bfu-member${comb?.id === this.info?.actingId ? " acting" : ""}${st.crisis ? " crisis" : ""}${st.ko ? " ko" : ""}">`
         + `<img src="${escapeHTML(portraitOf(t.actor, t.document))}" alt=""><div class="bfu-member-body">`
         + `<div class="bfu-member-head"><b>${escapeHTML(t.document.name)}</b>${st.ip ? `<span class="bfu-ip" title="Pontos de Inventário">PI ${st.ip.value}/${st.ip.max}</span>` : ""}</div>`
-        + (st.hp ? `<div class="bfu-meter hp"><span>PV</span><i style="width:${pct(st.hp.value, st.hp.max)}%"></i><b>${st.hp.value}<small>/${st.hp.max}</small></b></div>` : "")
-        + (st.mp ? `<div class="bfu-meter mp"><span>PM</span><i style="width:${pct(st.mp.value, st.mp.max)}%"></i><b>${st.mp.value}<small>/${st.mp.max}</small></b></div>` : "")
+        + (st.hp ? `<div class="bfu-meter hp"><span>PV</span><i style="${meterStyle(st.hp.value, st.hp.max)}"></i><b>${st.hp.value}<small>/${st.hp.max}</small></b></div>` : "")
+        + (st.mp ? `<div class="bfu-meter mp"><span>PM</span><i style="${meterStyle(st.mp.value, st.mp.max)}"></i><b>${st.mp.value}<small>/${st.mp.max}</small></b></div>` : "")
         + `</div>${pips}</div>`;
     }).join("");
-    panel.innerHTML = `<button type="button" class="bfu-panel-toggle" title="${open ? "Recolher" : "Mostrar"} o painel do grupo"><i class="fa-solid fa-chevron-${open ? "down" : "up"}"></i></button>`
-      + `<div class="bfu-panel-body">${rows}</div>`;
+    const toggle = `${open ? "Recolher" : "Mostrar"} o painel do grupo`;
+    paint(panel, `<button type="button" class="bfu-panel-toggle" title="${toggle}" aria-label="${toggle}" aria-expanded="${open}"><i class="bfu-ic ${open ? "bfu-ic-chevron-down" : "bfu-ic-chevron-up"}"></i></button>`
+      + `<div class="bfu-panel-body">${rows}</div>`);
   },
-
-  /* ------------------------------------------------------------------------------------------ */
-  /* Side glow                                                                                    */
-  /* ------------------------------------------------------------------------------------------ */
 
   renderSide() {
     const el = layer("side");
@@ -504,11 +451,6 @@ export const HUD = {
     el.dataset.faction = info?.faction ?? "";
   },
 
-  /* ------------------------------------------------------------------------------------------ */
-  /* Ambient particles                                                                            */
-  /* ------------------------------------------------------------------------------------------ */
-
-  /** Weather and mana of the scene (flag "clima"), redrawn only when something changed. */
   ensureAmbient() {
     if ( !this.scene ) return;
     const climate = climateOf(this.scene, this.flags);
@@ -519,13 +461,6 @@ export const HUD = {
     Weather.apply(layer("ambient"), climate, { motion });
   },
 
-  /* ------------------------------------------------------------------------------------------ */
-  /* Banners                                                                                      */
-  /* ------------------------------------------------------------------------------------------ */
-
-  /**
-   * @param {"party"|"foes"|"round"|"acting"|"victory"|"start"} kind
-   */
   banner(kind, title, sub = "", img = "") {
     if ( !canSeeHud() || !document.getElementById("bfu-overlay") ) return;
     if ( kind === "acting" ) return this.pill(title, sub, img);
@@ -538,23 +473,25 @@ export const HUD = {
       const flash = document.createElement("div");
       flash.className = `bfu-flash ${kind}`;
       ui.append(flash);
-      const fromRight = kind === "party" || (kind === "acting" && this.flags?.layout !== "mesa");
-      const dx = fromRight ? 110 : -110;
-      const short = kind === "acting";
-      const total = short ? 1300 : 1900;
+      if ( reducedMotion() ) {
+        flash.remove();
+        el.animate(STILL_BANNER, { duration: 1700, easing: "ease-out", fill: "both" }).finished.finally(() => el.remove());
+        setTimeout(resolve, 1000);
+        return;
+      }
+      const dx = kind === "party" ? 110 : -110;
       el.animate([
         { transform: `translate(${dx}vw, -50%) skewX(-12deg)`, opacity: 1 },
         { offset: 0.16, transform: "translate(0, -50%) skewX(-12deg)", opacity: 1 },
         { offset: 0.78, transform: `translate(${-dx * 0.04}vw, -50%) skewX(-12deg)`, opacity: 1 },
         { transform: `translate(${-dx}vw, -50%) skewX(-12deg)`, opacity: 1 }
-      ], { duration: total, easing: "cubic-bezier(.2,.8,.2,1)", fill: "both" }).finished.finally(() => el.remove());
-      flash.animate([{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], { duration: short ? 700 : 1100, easing: "ease-out", fill: "both" })
+      ], { duration: 1900, easing: "cubic-bezier(.16,1,.3,1)", fill: "both" }).finished.finally(() => el.remove());
+      flash.animate([{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], { duration: 1100, easing: "ease-out", fill: "both" })
         .finished.finally(() => flash.remove());
-      setTimeout(resolve, short ? 650 : 1000);
+      setTimeout(resolve, 1000);
     })).catch(() => null);
   },
 
-  /** Small notice under the turn bar for the combatant who starts acting. */
   pill(title, sub, img) {
     const ui = layer("ui");
     ui.querySelector(".bfu-pill")?.remove();
@@ -562,15 +499,16 @@ export const HUD = {
     el.className = "bfu-pill";
     el.innerHTML = `${img ? `<img src="${escapeHTML(img)}" alt="">` : ""}<b>${escapeHTML(title)}</b>${sub ? `<small>${escapeHTML(sub)}</small>` : ""}`;
     ui.append(el);
+    const rest = "translate(-50%, 0) scale(var(--bfu-s, 1))";
+    const still = reducedMotion();
     el.animate([
-      { opacity: 0, transform: "translate(-50%, -12px) scale(var(--bfu-s, 1))" },
-      { offset: 0.12, opacity: 1, transform: "translate(-50%, 0) scale(var(--bfu-s, 1))" },
-      { offset: 0.85, opacity: 1, transform: "translate(-50%, 0) scale(var(--bfu-s, 1))" },
-      { opacity: 0, transform: "translate(-50%, -8px) scale(var(--bfu-s, 1))" }
+      { opacity: 0, transform: still ? rest : "translate(-50%, -12px) scale(var(--bfu-s, 1))" },
+      { offset: 0.12, opacity: 1, transform: rest },
+      { offset: 0.85, opacity: 1, transform: rest },
+      { opacity: 0, transform: still ? rest : "translate(-50%, -8px) scale(var(--bfu-s, 1))" }
     ], { duration: 2600, easing: "ease-out", fill: "both" }).finished.finally(() => el.remove());
   },
 
-  /** Compare the combat with the last snapshot and announce what changed (every client). */
   announce() {
     const info = this.info;
     if ( !info ) {
@@ -599,11 +537,6 @@ export const HUD = {
     }
   },
 
-  /**
-   * A combat or its combatants changed. The system writes several updates in a row for one turn change
-   * (turns taken, acting combatant, side, turn number), so the HUD waits for them to settle and then
-   * draws and announces only the final state.
-   */
   onCombat(combat) {
     if ( !this.scene || (combat && combat.scene && combat.scene.id !== this.scene.id) ) return;
     clearTimeout(this.combatTimer);
@@ -625,7 +558,6 @@ export const HUD = {
     }, 140);
   },
 
-  /** An actor or token changed (HP, MP, statuses...). */
   onStats() {
     if ( !this.scene ) return;
     clearTimeout(this.statsTimer);

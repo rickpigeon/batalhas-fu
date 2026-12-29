@@ -1,13 +1,9 @@
-/**
- * Batalhas FU: the GM window "Clima e mana da batalha". Changes the weather layers, the mana in the air,
- * the colour of the scene, the intensity and the wind of the running battle, live for everybody
- * (scene flag `clima`). Ready-made combinations are one click away.
- */
 import { ELEMENTS, MANA_ELEMENTS, MODULE_ID, MODULE_TITLE, escapeHTML, isGM } from "./constants.mjs";
 import { MAX_LAYERS, MAX_MANA, PRESETS, TINTS, WEATHER, WEATHER_GROUPS, biomeLayer, climateOf, normalizeClimate } from "./climate.mjs";
 import { battleFlags } from "./store.mjs";
 import { battleScene, repaintBackground, setClimate } from "./battle.mjs";
 import { guard, reportError } from "./errors.mjs";
+import { paint } from "./dom.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const APP_ID = `${MODULE_ID}-clima`;
@@ -16,7 +12,7 @@ export class ClimateApp extends ApplicationV2 {
   static DEFAULT_OPTIONS = {
     id: APP_ID,
     classes: ["batalhas-fu", "bfu-app", "bfu-clima"],
-    window: { title: "Clima e mana da batalha", icon: "fa-solid fa-cloud-sun-rain", resizable: true },
+    window: { title: "Clima e mana da batalha", icon: "bfu-ic bfu-ic-cloud-sun-rain", resizable: true },
     position: { width: 560, height: 700 }
   };
 
@@ -39,7 +35,6 @@ export class ClimateApp extends ApplicationV2 {
     return app;
   }
 
-  /** The scene's climate changed (here or on another GM's screen). */
   static refresh() {
     const app = ClimateApp.instance;
     if ( !app?.root || app.pending ) return;
@@ -78,13 +73,13 @@ export class ClimateApp extends ApplicationV2 {
     try {
       const scene = battleScene();
       if ( !scene ) {
-        this.root.innerHTML = `<div class="bfu-empty"><i class="fa-solid fa-cloud-sun"></i><p>Nenhuma batalha em andamento.</p></div>`;
+        paint(this.root, `<div class="bfu-empty"><i class="bfu-ic bfu-ic-cloud-sun"></i><p>Nenhuma batalha em andamento.</p></div>`, { force: true });
         return;
       }
       const c = this.current();
       const flags = battleFlags(scene) ?? {};
       const painted = flags.mana ?? "";
-      const chip = (attr, key, label, on, extra = "", icon = "") => `<button type="button" class="bfu-chipbtn${on ? " active" : ""}" ${attr}="${key}"${extra}>${icon ? `<i class="${icon}"></i>` : ""}${escapeHTML(label)}</button>`;
+      const chip = (attr, key, label, on, extra = "", icon = "") => `<button type="button" class="bfu-chipbtn${on ? " active" : ""}"${attr === "data-preset" ? "" : ` aria-pressed="${on}"`} ${attr}="${key}"${extra}>${icon ? `<i class="${icon}"></i>` : ""}${escapeHTML(label)}</button>`;
       const presets = Object.entries(PRESETS).map(([k, p]) => chip("data-preset", k, p.label, false, "", p.icon)).join("");
       const mana = MANA_ELEMENTS.map(k => chip("data-mana", k, ELEMENTS[k].label, c.mana.includes(k), ` style="--el:${ELEMENTS[k].color}"`, ELEMENTS[k].icon)).join("");
       const groups = Object.entries(WEATHER_GROUPS).map(([g, label]) => {
@@ -95,9 +90,9 @@ export class ClimateApp extends ApplicationV2 {
       const want = c.mana[0] ?? "";
       const repaint = want !== painted
         ? `<div class="bfu-repaint"><p class="bfu-hint">O fundo foi pintado com ${painted ? `a mana de <b>${escapeHTML(ELEMENTS[painted]?.label ?? painted)}</b>` : "<b>nenhuma</b> mana"} no chão. As partículas já mudaram; o brilho pintado só muda se o fundo for repintado.</p>`
-          + `<button type="button" data-act="repaint"${this.busy ? " disabled" : ""}><i class="fa-solid fa-paintbrush"></i> Repintar o fundo com ${want ? escapeHTML(ELEMENTS[want].label) : "nenhuma mana"}</button></div>`
+          + `<button type="button" data-act="repaint"${this.busy ? " disabled" : ""}><i class="bfu-ic bfu-ic-paintbrush"></i> Repintar o fundo com ${want ? escapeHTML(ELEMENTS[want].label) : "nenhuma mana"}</button></div>`
         : "";
-      this.root.innerHTML = `
+      paint(this.root, `
         <p class="bfu-hint">Tudo aqui muda na hora para todos que estão vendo a batalha <b>${escapeHTML(scene.name)}</b>.</p>
         <h4>Combinações prontas</h4><div class="bfu-chiprow">${presets}</div>
         <h4>Mana no ar <small>${c.mana.length}/${MAX_MANA}</small></h4><div class="bfu-chiprow mana">${mana}</div>${repaint}
@@ -107,29 +102,31 @@ export class ClimateApp extends ApplicationV2 {
         <label>Intensidade <span class="bfu-inline"><input type="range" name="intensity" min="0.25" max="2" step="0.05" value="${c.intensity}"><output>${Math.round(c.intensity * 100)}%</output></span></label>
         <label>Vento <span class="bfu-inline"><input type="range" name="wind" min="-1" max="1" step="0.05" value="${c.wind}"><output>${windLabel(c.wind)}</output></span></label>
         <div class="bfu-btnrow bfu-clima-foot">
-          <button type="button" data-act="biome" title="As partículas do bioma desta batalha"><i class="fa-solid fa-rotate-left"></i> Clima do bioma</button>
-          <button type="button" data-act="clear"><i class="fa-solid fa-eraser"></i> Limpar tudo</button>
-        </div>`;
+          <button type="button" data-act="biome" title="As partículas do bioma desta batalha"><i class="bfu-ic bfu-ic-rotate-ccw"></i> Clima do bioma</button>
+          <button type="button" data-act="clear"><i class="bfu-ic bfu-ic-eraser"></i> Limpar tudo</button>
+        </div>`, { force: true });
     } catch ( err ) {
       reportError(err, "janela de clima");
     }
   }
 
-  /** Apply a change: drawn here at once, saved on the scene a moment later (sliders send many). */
   commit(next, delay = 220, render = true) {
     this.pending = normalizeClimate(next);
     if ( render ) this.renderBody();
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(async () => {
-      const value = this.pending;
-      try {
-        await setClimate(value);
-      } catch ( err ) {
-        reportError(err, "mudar o clima");
-      } finally {
-        if ( this.pending === value ) this.pending = null;
-      }
-    }, delay);
+    this.saveTimer = setTimeout(() => this.save(), delay);
+  }
+
+  async save() {
+    const value = this.pending;
+    if ( !value ) return;
+    try {
+      await setClimate(value);
+    } catch ( err ) {
+      reportError(err, "mudar o clima");
+    } finally {
+      if ( this.pending === value ) this.pending = null;
+    }
   }
 
   async onClick(ev) {
@@ -195,11 +192,12 @@ export class ClimateApp extends ApplicationV2 {
     await super._onClose?.(options);
     clearTimeout(this.saveTimer);
     clearTimeout(this.refreshTimer);
+    await this.save();
   }
 }
 
 function windLabel(w) {
   if ( Math.abs(w) < 0.1 ) return "calmo";
   const strength = Math.abs(w) < 0.45 ? "brisa" : Math.abs(w) < 0.8 ? "vento" : "ventania";
-  return `${strength} ${w > 0 ? "→" : "←"}`;
+  return `${strength} ${w > 0 ? "para a direita" : "para a esquerda"}`;
 }

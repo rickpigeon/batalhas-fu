@@ -1,12 +1,3 @@
-/**
- * Batalhas FU: setting up and tearing down a battle (GM only).
- *
- * start: background (custom image or generated + uploaded once) -> new scene flagged as a battle ->
- *        tokens copied from the source tokens/actors, placed in rows (field) or as cards (table) ->
- *        a Combat with every token -> intro flag -> scene activated -> combat started (system dialog).
- * end:   unlinked tokens give their HP/MP/effects back to the tokens they came from, the combat is
- *        deleted, the previous scene is activated again and the battle scene is optionally deleted.
- */
 import {
   BIOMES, GRID, MODULE_ID, MODULE_TITLE, SCENE_H, SCENE_W, hash, isGM, wait
 } from "./constants.mjs";
@@ -28,15 +19,6 @@ const CombatCls = () => foundry.documents?.Combat?.implementation ?? CONFIG.Comb
 const FolderCls = () => foundry.documents?.Folder?.implementation ?? CONFIG.Folder.documentClass;
 const DISP = () => CONST?.TOKEN_DISPOSITIONS ?? { FRIENDLY: 1, HOSTILE: -1 };
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Combatant references                                                                             */
-/* ---------------------------------------------------------------------------------------------- */
-
-/**
- * A reference is { kind: "token", uuid } (a token of another scene, keeps its HP) or
- * { kind: "actor", id } (a fresh token from the actor's prototype).
- * @returns {Promise<{actor, data, source}|null>}
- */
 async function resolveRef(ref) {
   if ( ref?.kind === "token" ) {
     const doc = await fromUuid(ref.uuid);
@@ -50,16 +32,10 @@ async function resolveRef(ref) {
   return { actor, data: td.toObject(), source: null };
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Background                                                                                       */
-/* ---------------------------------------------------------------------------------------------- */
-
 export async function backgroundFor(setup, slots, onStatus = () => null) {
-  /* an image picked from the library for this battle, then the biome's own image, then the generated one */
   if ( setup.bgMode === "biblioteca" && setup.bgLib ) return fittedBackground(setup.bgLib, setup.bgFocus, setup, onStatus);
   const custom = customBackground(setup.layout, setup.biome);
   if ( custom ) return fittedBackground(custom, setup.bgFocus, setup, onStatus);
-  /* a table image from the library: the mat, slots and props are painted over it */
   const tableImage = setup.layout === "mesa" && setup.table === "biblioteca" && setup.tableLib ? setup.tableLib : "";
   const visual = setup.layout === "mesa"
     ? { l: "mesa", b: setup.biome, t: setup.table, m: setup.mana, s: setup.seed, slots, mat: setup.mat, a: setup.arrangement, p: setup.props, ti: tableImage, tf: tableImage ? Math.round(setup.tableFocus * 100) : 0, v: 2 }
@@ -102,10 +78,6 @@ async function battleFolder() {
   return f?.id ?? null;
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Token data                                                                                       */
-/* ---------------------------------------------------------------------------------------------- */
-
 function placeOnField(entries, side, setup) {
   const slots = fieldSlots(entries.length, side);
   return entries.map((e, i) => {
@@ -118,7 +90,6 @@ function placeOnField(entries, side, setup) {
   });
 }
 
-/** Height / width of an image, or null when it cannot be read. */
 async function aspectOf(src) {
   try {
     const img = await loadImage(src);
@@ -128,11 +99,6 @@ async function aspectOf(src) {
   }
 }
 
-/**
- * Cards on the table. "gerada": a card is drawn for each combatant (style + design of the setup);
- * "token": the token image stays whole (it is often a card already); its box follows the image when the
- * image is card-shaped, otherwise the image is fitted inside the slot.
- */
 async function placeOnTable(entries, side, size, onStatus, setup, slots = null) {
   slots ??= tableSlots(entries.length, side, size, setup.arrangement);
   const out = [];
@@ -180,7 +146,6 @@ function tokenData(p, side) {
   return d;
 }
 
-/** What every client needs to draw the battle HUD (scene flag "battle"). */
 function battleFlagsOf(setup) {
   return {
     layout: setup.layout, biome: setup.biome, time: setup.time, table: setup.table, mana: setup.mana, seed: setup.seed,
@@ -189,14 +154,6 @@ function battleFlagsOf(setup) {
   };
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Start                                                                                            */
-/* ---------------------------------------------------------------------------------------------- */
-
-/**
- * @param {object} opts  setup, party: refs[], foes: refs[], onStatus(text), onActivate() (just before the scene opens)
- * @returns {Promise<Scene>}
- */
 export async function startBattle({ setup: rawSetup, party: partyRefs, foes: foeRefs, onStatus = () => null, onActivate = () => null }) {
   if ( !isGM() ) throw new Error("só o mestre começa batalhas");
   if ( getBattle().active ) throw new Error("já existe uma batalha em andamento; encerre-a antes");
@@ -268,11 +225,6 @@ export async function startBattle({ setup: rawSetup, party: partyRefs, foes: foe
   return scene;
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Reinforcements                                                                                   */
-/* ---------------------------------------------------------------------------------------------- */
-
-/** Add combatants to the running battle; everybody on that side is regrouped into new slots. */
 export async function addToBattle(refs, side) {
   if ( !isGM() ) throw new Error("só o mestre muda a batalha");
   const state = getBattle();
@@ -290,7 +242,6 @@ export async function addToBattle(refs, side) {
     const size = tableCardSize(side === "party" ? total : other, side === "party" ? other : total, setup.arrangement);
     const slots = tableSlots(total, side, size, setup.arrangement);
     await scene.updateEmbeddedDocuments("Token", existing.map((t, i) => {
-      /* a whole token keeps its own proportions */
       const h = setup.cardMode === "token" ? Math.round(size.w * (t.height / t.width) * 100) / 100 : size.h;
       return { _id: t.id, x: Math.round(slots[i].x - (size.w * GRID) / 2), y: Math.round(slots[i].y - (h * GRID) / 2), width: size.w, height: h, rotation: slots[i].rot ?? 0, lockRotation: !slots[i].rot };
     }));
@@ -299,10 +250,10 @@ export async function addToBattle(refs, side) {
   else {
     const total = existing.length + entries.length;
     const slots = fieldSlots(total, side);
-    await scene.updateEmbeddedDocuments("Token", existing.map((t, i) => ({ _id: t.id, x: Math.round(slots[i].x - (t.width * GRID) / 2), y: Math.round(slots[i].y - (t.height * GRID) / 2), sort: 100 + slots[i].y })));
+    await scene.updateEmbeddedDocuments("Token", existing.map((t, i) => ({ _id: t.id, x: Math.round(slots[i].x - (t.width * GRID) / 2), y: Math.round(slots[i].y - (t.height * GRID) / 2), sort: Math.round(100 + slots[i].y) })));
     placed = placeOnField(entries, side, setup).map((p, k) => {
       const s = slots[existing.length + k];
-      return { ...p, x: s.x - (p.w * GRID) / 2, y: s.y - (p.h * GRID) / 2, sort: 100 + s.y };
+      return { ...p, x: s.x - (p.w * GRID) / 2, y: s.y - (p.h * GRID) / 2, sort: Math.round(100 + s.y) };
     });
   }
   const tokens = await scene.createEmbeddedDocuments("Token", placed.map(p => tokenData(p, side)));
@@ -316,21 +267,11 @@ export async function addToBattle(refs, side) {
   return tokens;
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* End                                                                                              */
-/* ---------------------------------------------------------------------------------------------- */
-
-/**
- * @param {object} opts  giveBack (HP/MP/effects to the source tokens), back (previous scene),
- *                       deleteScene, onStatus, ending (screen for everybody before leaving:
- *                       { kind, look, blitz, xp, zenit, items, note, apply, fanfare, wait }, see ending.mjs)
- */
 export async function endBattle({ giveBack = true, back = true, deleteScene = false, onStatus = () => null, ending = null } = {}) {
   if ( !isGM() ) throw new Error("só o mestre encerra batalhas");
   const state = getBattle();
   const scene = game.scenes.get(state.sceneId);
   let returned = 0, rewarded = 0;
-  /* the ending screen is drawn while the battle (combat, tokens, HP) still exists */
   const endOpts = ending ? normalizeEnding(ending) : null;
   if ( scene && endOpts && endOpts.kind !== "nenhuma" ) {
     const payload = buildEnding(endOpts, { scene });
@@ -375,7 +316,6 @@ export async function endBattle({ giveBack = true, back = true, deleteScene = fa
   return { returned, rewarded };
 }
 
-/** Replay the opening on every screen showing the battle (kind: an opening, "sorteada", or the battle's own). */
 export async function replayIntro(kind = null) {
   const state = getBattle();
   const scene = game.scenes.get(state.sceneId) ?? canvas?.scene;
@@ -385,18 +325,12 @@ export async function replayIntro(kind = null) {
   return introKind;
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* During the battle                                                                                */
-/* ---------------------------------------------------------------------------------------------- */
-
-/** The scene of the running battle (or the battle scene being viewed). */
 export function battleScene() {
   const state = getBattle();
   const running = state.active ? game.scenes.get(state.sceneId) : null;
   return running ?? (battleFlags(canvas?.scene) ? canvas.scene : null);
 }
 
-/** Weather and mana of the battle; every client redraws it at once. */
 export async function setClimate(climate, scene = battleScene()) {
   if ( !isGM() ) throw new Error("só o mestre muda o clima");
   if ( !scene ) throw new Error("não há batalha em andamento");
@@ -405,7 +339,6 @@ export async function setClimate(climate, scene = battleScene()) {
   return value;
 }
 
-/** Where the counters go on the table cards and which ones are shown. */
 export async function setCardDisplay({ counters, cardInfo } = {}, scene = battleScene()) {
   if ( !isGM() ) throw new Error("só o mestre muda as cartas");
   if ( !scene ) throw new Error("não há batalha em andamento");
@@ -420,10 +353,6 @@ export async function setCardDisplay({ counters, cardInfo } = {}, scene = battle
   return flags;
 }
 
-/**
- * Paint the battle background again with another mana (the glow painted on the ground).
- * Changing the background makes every client redraw the scene.
- */
 export async function repaintBackground(mana = "", onStatus = () => null) {
   if ( !isGM() ) throw new Error("só o mestre muda o fundo");
   const state = getBattle();

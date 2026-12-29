@@ -1,36 +1,27 @@
-/**
- * Batalhas FU: constants and small helpers. Labels are Portuguese (no lang files).
- */
 export const MODULE_ID = "batalhas-fu";
 export const MODULE_TITLE = "Batalhas FU";
 export const PATH = `modules/${MODULE_ID}`;
 export const SOCKET = `module.${MODULE_ID}`;
 export const SYSTEM_ID = "projectfu";
 
-/** Battle scene size (pixels) and grid (one token square). */
 export const SCENE_W = 2400;
 export const SCENE_H = 1350;
 export const GRID = 120;
 
-/** Factions as the Fabula Ultima system names them (FUCombatant#faction). */
 export const FRIENDLY = "friendly";
 export const HOSTILE = "hostile";
 
-/**
- * Damage types of the system (FU.damageTypes) with the module colours. Same palette as the Atlas de Cartas
- * and the Mapa-mundi-FU "mana latente", plus physical and untyped.
- */
 export const ELEMENTS = {
-  physical: { label: "Físico", color: "#f1ede4", glow: "#ffffff", icon: "fa-solid fa-hand-fist" },
-  air: { label: "Ar", color: "#9be7c4", glow: "#d9fff0", icon: "fa-solid fa-wind" },
-  bolt: { label: "Raio", color: "#ffe34d", glow: "#fff7c2", icon: "fa-solid fa-bolt" },
-  dark: { label: "Trevas", color: "#a77bff", glow: "#5b2bbf", icon: "fa-solid fa-moon" },
-  earth: { label: "Terra", color: "#d3a356", glow: "#f2d29b", icon: "fa-solid fa-mountain" },
-  fire: { label: "Fogo", color: "#ff7a2f", glow: "#ffd08a", icon: "fa-solid fa-fire" },
-  ice: { label: "Gelo", color: "#8fe3ff", glow: "#e6f9ff", icon: "fa-solid fa-snowflake" },
-  light: { label: "Luz", color: "#fff1a8", glow: "#ffffff", icon: "fa-solid fa-sun" },
-  poison: { label: "Veneno", color: "#d670a0", glow: "#f6b8d6", icon: "fa-solid fa-skull-crossbones" },
-  untyped: { label: "Sem tipo", color: "#e8e8f0", glow: "#ffffff", icon: "fa-solid fa-star" }
+  physical: { label: "Físico", color: "#f1ede4", glow: "#ffffff", icon: "bfu-ic bfu-ic-boxing-glove" },
+  air: { label: "Ar", color: "#9be7c4", glow: "#d9fff0", icon: "bfu-ic bfu-ic-wind" },
+  bolt: { label: "Raio", color: "#ffe34d", glow: "#fff7c2", icon: "bfu-ic bfu-ic-zap" },
+  dark: { label: "Trevas", color: "#a77bff", glow: "#5b2bbf", icon: "bfu-ic bfu-ic-moon" },
+  earth: { label: "Terra", color: "#d3a356", glow: "#f2d29b", icon: "bfu-ic bfu-ic-mountain" },
+  fire: { label: "Fogo", color: "#ff7a2f", glow: "#ffd08a", icon: "bfu-ic bfu-ic-flame" },
+  ice: { label: "Gelo", color: "#8fe3ff", glow: "#e6f9ff", icon: "bfu-ic bfu-ic-snowflake" },
+  light: { label: "Luz", color: "#fff1a8", glow: "#ffffff", icon: "bfu-ic bfu-ic-sun" },
+  poison: { label: "Veneno", color: "#d670a0", glow: "#f6b8d6", icon: "bfu-ic bfu-ic-poison" },
+  untyped: { label: "Sem tipo", color: "#e8e8f0", glow: "#ffffff", icon: "bfu-ic bfu-ic-star" }
 };
 export const MANA_ELEMENTS = ["air", "bolt", "dark", "earth", "fire", "ice", "light", "poison"];
 
@@ -39,15 +30,15 @@ export function elementOf(type) {
 }
 
 export const BIOMES = {
-  planicie: { label: "Planície", icon: "fa-solid fa-wheat-awn", ambient: "polen" },
-  floresta: { label: "Floresta", icon: "fa-solid fa-tree", ambient: "folhas" },
-  deserto: { label: "Deserto", icon: "fa-solid fa-sun-plant-wilt", ambient: "areia" },
-  neve: { label: "Montanha nevada", icon: "fa-solid fa-snowflake", ambient: "neve" },
-  vulcao: { label: "Vulcão", icon: "fa-solid fa-volcano", ambient: "brasas" },
-  litoral: { label: "Litoral", icon: "fa-solid fa-water", ambient: "brisa" },
-  caverna: { label: "Caverna", icon: "fa-solid fa-dungeon", ambient: "poeira" },
-  pantano: { label: "Pântano", icon: "fa-solid fa-frog", ambient: "vagalumes" },
-  ruinas: { label: "Ruínas", icon: "fa-solid fa-landmark", ambient: "poeira" }
+  planicie: { label: "Planície", icon: "bfu-ic bfu-ic-sprout", ambient: "polen" },
+  floresta: { label: "Floresta", icon: "bfu-ic bfu-ic-tree", ambient: "folhas" },
+  deserto: { label: "Deserto", icon: "bfu-ic bfu-ic-cactus", ambient: "areia" },
+  neve: { label: "Montanha nevada", icon: "bfu-ic bfu-ic-snowflake", ambient: "neve" },
+  vulcao: { label: "Vulcão", icon: "bfu-ic bfu-ic-volcano", ambient: "brasas" },
+  litoral: { label: "Litoral", icon: "bfu-ic bfu-ic-waves", ambient: "brisa" },
+  caverna: { label: "Caverna", icon: "bfu-ic bfu-ic-brick-wall", ambient: "poeira" },
+  pantano: { label: "Pântano", icon: "bfu-ic bfu-ic-droplets", ambient: "vagalumes" },
+  ruinas: { label: "Ruínas", icon: "bfu-ic bfu-ic-landmark", ambient: "poeira" }
 };
 
 export const LAYOUTS = {
@@ -61,7 +52,6 @@ export const TIMES = {
   noite: "Noite"
 };
 
-/** Table top (what is around the play mat). */
 export const TABLES = {
   escura: "Madeira escura",
   clara: "Madeira clara",
@@ -75,7 +65,6 @@ export const TABLES = {
   biblioteca: "Imagem da biblioteca (o pano continua)"
 };
 
-/** Play mat (the cloth where the cards lie). */
 export const MATS = {
   bioma: "Cores do bioma",
   verde: "Feltro verde",
@@ -88,7 +77,6 @@ export const MATS = {
   nenhum: "Sem pano"
 };
 
-/** How the cards of each side are laid on the table. */
 export const ARRANGEMENTS = {
   linha: "Uma fileira por lado",
   leque: "Leque (em arco)",
@@ -97,7 +85,6 @@ export const ARRANGEMENTS = {
   colunas: "Frente a frente (lado a lado)"
 };
 
-/** Look of the generated cards. */
 export const CARD_STYLES = {
   classica: "Clássica (azul × vermelho)",
   bioma: "Cores do bioma",
@@ -109,7 +96,6 @@ export const CARD_STYLES = {
   arcana: "Arcana"
 };
 
-/** Layout of the generated card face. */
 export const CARD_DESIGNS = {
   moldura: "Moldura (retrato e placa de nome)",
   arte: "Arte cheia (nome na faixa)",
@@ -117,13 +103,11 @@ export const CARD_DESIGNS = {
   arco: "Arco (estilo tarô)"
 };
 
-/** What goes on the table for each combatant. */
 export const CARD_MODES = {
   gerada: "Carta gerada (moldura, retrato e nome)",
   token: "Token inteiro (só nome e contadores)"
 };
 
-/** Openings of a battle (intro.mjs). "sorteada" picks one of the others each time. */
 export const INTROS = {
   cartas: "Cartas embaralhadas",
   versus: "Versus (grupo × inimigos)",
@@ -135,20 +119,17 @@ export const INTROS = {
   sorteada: "Sorteada a cada batalha"
 };
 
-/** Where the counters (HP, MP, IP) and the name go on a card. */
 export const COUNTER_POS = {
   cantos: "Nos cantos da carta",
   faixa: "Numa faixa embaixo da carta"
 };
 
-/** Who besides the GM starts and ends (passes) turns. */
 export const TURN_MODES = {
   nao: "Só o mestre",
   proprio: "Cada jogador, com o próprio personagem",
   grupo: "Os jogadores, com qualquer membro do grupo"
 };
 
-/** Screen shown to everybody when the GM ends a battle (ending.mjs). */
 export const ENDINGS = {
   auto: "Automática (pelo resultado)",
   vitoria: "Vitória (tela de JRPG)",
@@ -158,7 +139,6 @@ export const ENDINGS = {
   nenhuma: "Nada (encerra direto)"
 };
 
-/** Look of the ending screen: the battle's own layout, side-view windows or cards. */
 export const ENDING_LOOKS = {
   batalha: "Igual à batalha",
   janelas: "Janelas de JRPG (visão lateral)",
@@ -199,7 +179,6 @@ export function rgbToHex(r, g, b) {
     | clamp(Math.round(b), 0, 255)).toString(16).slice(1)}`;
 }
 
-/** Mix a hex colour with black (t < 0) or white (t > 0). */
 export function shade(hex, t) {
   const [r, g, b] = hexToRgb(hex);
   const target = t < 0 ? 0 : 255;
@@ -217,7 +196,6 @@ export function hexToNumber(hex) {
   return parseInt(color(hex, "#ffffff").slice(1), 16);
 }
 
-/** Deterministic random numbers (mulberry32). */
 export function rng(seed) {
   let a = (Number(seed) || 1) >>> 0;
   return () => {
@@ -254,7 +232,6 @@ export function slug(text, fallback = "x") {
 
 export const isGM = () => Boolean(globalThis.game?.user?.isGM);
 
-/** True on exactly one client: the active GM (falls back to any GM). */
 export function isActiveGM() {
   const u = globalThis.game?.user;
   if ( !u?.isGM ) return false;

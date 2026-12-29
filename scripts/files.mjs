@@ -1,7 +1,3 @@
-/**
- * Batalhas FU: files. Generated backgrounds and battle cards go to worlds/<world>/batalhas-fu
- * through FilePicker.upload ("data" source).
- */
 import { MODULE_ID, MODULE_TITLE } from "./constants.mjs";
 
 const SOURCE = "data";
@@ -13,14 +9,12 @@ export function filePickerClass() {
     ?? null;
 }
 
-/** worlds/<world>/batalhas-fu */
 export function rootFolder() {
   return `worlds/${game.world?.id ?? "mundo"}/${MODULE_ID}`;
 }
 
 const ready = new Set();
 
-/** Make sure every level of `dir` exists (browse first, create when missing). */
 export async function ensureDir(dir) {
   const FP = filePickerClass();
   if ( !FP ) throw new Error("o seletor de arquivos do Foundry não está disponível");
@@ -46,7 +40,6 @@ export async function ensureDir(dir) {
   }
 }
 
-/** Names of the files already in a folder (empty set when it does not exist). */
 export async function listFolder(dir) {
   const FP = filePickerClass();
   try {
@@ -57,7 +50,6 @@ export async function listFolder(dir) {
   }
 }
 
-/** Upload a Blob as `name` into `dir`; returns the stored path. */
 export async function uploadBlob(blob, dir, name) {
   const FP = filePickerClass();
   if ( !FP?.upload ) throw new Error("o envio de arquivos do Foundry não está disponível");
@@ -68,7 +60,6 @@ export async function uploadBlob(blob, dir, name) {
   return result?.path ?? `${dir}/${name}`;
 }
 
-/** Open Foundry's file picker (type "image" or "folder"). */
 export function browse({ type = "image", current = "", callback }) {
   const FP = filePickerClass();
   if ( !FP ) {
@@ -86,7 +77,6 @@ export function browse({ type = "image", current = "", callback }) {
   return picker;
 }
 
-/** Rasterise an SVG string into a canvas (w x h). */
 export async function svgToCanvas(svg, w, h) {
   const img = await new Promise((resolve, reject) => {
     const i = new Image();

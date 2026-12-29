@@ -1,10 +1,6 @@
-/**
- * Batalhas FU: the module's own animations, drawn in the DOM layer above the canvas of each client.
- * Used when Sequencer is not active, and always for damage numbers, affinity words and the screen shake.
- * The images are the same as Sequencer's (assets/fx); the colour comes from a CSS mask.
- */
 import { ELEMENTS, PATH, elementOf } from "./constants.mjs";
 import { canSeeHud, layer, tokenRect } from "./overlay.mjs";
+import { reducedMotion } from "./dom.mjs";
 
 const IMG = name => `${PATH}/assets/fx/${name}.webp`;
 
@@ -163,6 +159,11 @@ function pop(msg) {
     box.style.fontSize = `${size}px`;
     box.style.left = `${r.cx}px`;
     box.style.top = `${r.y + r.h * 0.25}px`;
+    if ( reducedMotion() ) {
+      const transform = "translate(-50%, -45%)";
+      run(box, [{ transform, opacity: 0 }, { offset: 0.1, transform, opacity: 1 }, { offset: 0.85, transform, opacity: 1 }, { transform, opacity: 0 }], { duration: 1500 });
+      continue;
+    }
     run(box, [
       { transform: "translate(-50%, 0) scale(.4)", opacity: 0 },
       { offset: 0.12, transform: "translate(-50%, -30%) scale(1.25)", opacity: 1 },
@@ -182,11 +183,11 @@ function shake() {
   board.animate(k, { duration: 380, easing: "linear" });
 }
 
-/** Play a DOM effect message: { type: "fx"|"pop"|"shake", ... } on this client. */
 export function playDomFx(msg) {
   if ( !msg || !canvas?.ready || !canSeeHud() ) return;
   if ( msg.sceneId && msg.sceneId !== canvas.scene?.id ) return;
   if ( msg.type === "pop" ) return pop(msg);
+  if ( reducedMotion() ) return;
   if ( msg.type === "shake" ) return shake();
   if ( msg.type === "fx" ) {
     const src = msg.source ? tokenRect(msg.source) : null;

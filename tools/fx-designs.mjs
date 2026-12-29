@@ -1,8 +1,3 @@
-/**
- * Batalhas FU: the effect images (SVG sources). tools/gerar-fx.html rasterises them into assets/fx/*.webp.
- * They are drawn in white/light grey so Sequencer's .tint() (and the DOM fallback) can colour them by element.
- * Not shipped in the module zip; the .webp files are.
- */
 const S = 512;
 const f = n => +Number(n).toFixed(1);
 const svg = (body, w = S, h = S, defs = "") => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs>`
@@ -21,7 +16,6 @@ function rng(seed) {
   };
 }
 
-/** Crescent with pointed tips: an arc of radius R from angle a0 to a1, closed by a flatter arc of radius R2. */
 function crescent(cx, cy, R, R2, a0, a1) {
   const x0 = cx + Math.cos(a0) * R, y0 = cy + Math.sin(a0) * R, x1 = cx + Math.cos(a1) * R, y1 = cy + Math.sin(a1) * R;
   return `M${f(x0)},${f(y0)} A${R},${R} 0 0 1 ${f(x1)},${f(y1)} A${R2},${R2} 0 0 0 ${f(x0)},${f(y0)} Z`;
@@ -38,17 +32,14 @@ function star(cx, cy, n, R, r, rot = 0) {
 }
 
 export const FX = {
-  /* a crescent blade arc with speed lines */
   slash: () => svg(
     `<path d="${crescent(236, 256, 220, 290, -1.2, 1.2)}" fill="#ffffff" filter="url(#g)" opacity=".8"/>`
     + `<path d="${crescent(236, 256, 220, 290, -1.2, 1.2)}" fill="#ffffff"/>`
     + `<path d="${crescent(236, 256, 200, 330, -1.0, 1.0)}" fill="#ffffff" opacity=".55"/>`
     + [0.6, 0.2, -0.25, -0.65].map((a, i) => `<path d="M${f(256 + Math.cos(a) * 170)},${f(256 + Math.sin(a) * 170)} L${f(256 + Math.cos(a + 0.18) * 120 - 40)},${f(256 + Math.sin(a + 0.18) * 120)}" stroke="#ffffff" stroke-width="${4 - i * 0.5}" stroke-linecap="round" opacity=".7"/>`).join("")
   ),
-  /* three claw scratches */
   claw: () => svg([-70, 0, 70].map(o => `<path d="M${f(150 + o)},${f(90)} Q${f(250 + o * 0.6)},${f(240)} ${f(330 + o)},${f(430)} Q${f(260 + o * 0.6)},${f(250)} ${f(150 + o)},${f(90)} Z" fill="#ffffff" stroke="#ffffff" stroke-width="10" stroke-linejoin="round"/>`).join("")
     .replace(/^/, [-70, 0, 70].map(o => `<path d="M${f(150 + o)},${f(90)} Q${f(250 + o * 0.6)},${f(240)} ${f(330 + o)},${f(430)}" stroke="#ffffff" stroke-width="34" stroke-linecap="round" fill="none" filter="url(#g)" opacity=".7"/>`).join(""))),
-  /* starburst impact */
   impact: () => {
     const r = rng(11);
     let sparks = "";
@@ -61,11 +52,9 @@ export const FX = {
       + `<path d="${star(256, 256, 8, 130, 50, 0.4)}" fill="#ffffff"/>`
       + `<circle cx="256" cy="256" r="58" fill="#ffffff"/>` + sparks);
   },
-  /* glowing ring (shockwave, guard) */
   ring: () => svg(`<circle cx="256" cy="256" r="200" fill="none" stroke="#ffffff" stroke-width="40" filter="url(#g)" opacity=".7"/>`
     + `<circle cx="256" cy="256" r="200" fill="none" stroke="#ffffff" stroke-width="12"/>`
     + `<circle cx="256" cy="256" r="176" fill="none" stroke="#ffffff" stroke-width="3" opacity=".6"/>`),
-  /* magic circle with runes */
   circle: () => {
     let g = `<circle cx="256" cy="256" r="236" fill="none" stroke="#ffffff" stroke-width="22" filter="url(#g)" opacity=".55"/>`
       + `<circle cx="256" cy="256" r="236" fill="none" stroke="#ffffff" stroke-width="7"/>`
@@ -86,15 +75,12 @@ export const FX = {
     }
     return svg(g);
   },
-  /* glowing orb */
   orb: () => svg(`<circle cx="256" cy="256" r="150" fill="url(#ro)"/><circle cx="256" cy="256" r="70" fill="#ffffff"/><circle cx="226" cy="224" r="22" fill="#ffffff" opacity=".9"/>`, S, S,
     `<radialGradient id="ro" cx="50%" cy="50%" r="50%"><stop offset=".35" stop-color="#ffffff"/><stop offset=".6" stop-color="#ffffff" stop-opacity=".45"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>`),
-  /* four-point sparkle */
   spark: () => svg(`<path d="${star(256, 256, 4, 240, 34, -Math.PI / 2)}" fill="#ffffff" filter="url(#g)" opacity=".8"/>`
     + `<path d="${star(256, 256, 4, 230, 26, -Math.PI / 2)}" fill="#ffffff"/>`
     + `<path d="${star(256, 256, 4, 120, 18, -Math.PI / 4)}" fill="#ffffff" opacity=".75"/>`
     + `<circle cx="256" cy="256" r="40" fill="#ffffff"/>`),
-  /* ice shards cluster */
   shards: () => {
     let g = `<circle cx="256" cy="300" r="140" fill="#ffffff" filter="url(#g2)" opacity=".45"/>`;
     const spikes = [[-50, 200, 46], [-25, 260, 52], [0, 300, 58], [25, 250, 50], [55, 190, 42], [-75, 140, 34], [80, 150, 34]];
@@ -107,14 +93,12 @@ export const FX = {
     }
     return svg(g);
   },
-  /* flame burst */
   flame: () => {
     const tongue = (x, h, w, o) => `<path d="M${f(x - w)},420 Q${f(x - w * 1.1)},${f(420 - h * 0.5)} ${f(x - w * 0.2)},${f(420 - h * 0.75)} Q${f(x - w * 0.1)},${f(420 - h * 0.5)} ${f(x + w * 0.1)},${f(420 - h)} Q${f(x + w * 1.2)},${f(420 - h * 0.45)} ${f(x + w)},420 Z" fill="#ffffff" opacity="${o}"/>`;
     return svg(`<ellipse cx="256" cy="360" rx="190" ry="120" fill="#ffffff" filter="url(#g2)" opacity=".55"/>`
       + tongue(256, 360, 120, 0.95) + tongue(170, 250, 80, 0.85) + tongue(345, 270, 85, 0.85) + tongue(110, 160, 55, 0.7) + tongue(405, 170, 55, 0.7)
       + `<ellipse cx="256" cy="400" rx="150" ry="40" fill="#ffffff"/>`);
   },
-  /* lightning bolt, horizontal, for stretchTo */
   bolt: () => {
     const r = rng(5);
     const W = 1024, H = 256;
@@ -130,10 +114,8 @@ export const FX = {
     return svg(`<path d="${d}" stroke="#ffffff" stroke-width="34" fill="none" filter="url(#g)" opacity=".75" stroke-linejoin="round"/>`
       + `<path d="${d}" stroke="#ffffff" stroke-width="12" fill="none" stroke-linejoin="round"/>` + br, W, H);
   },
-  /* straight beam, horizontal, for stretchTo */
   beam: () => svg(`<rect x="0" y="88" width="1024" height="80" rx="40" fill="#ffffff" filter="url(#g)" opacity=".7"/>`
     + `<rect x="0" y="110" width="1024" height="36" rx="18" fill="#ffffff"/>`, 1024, 256),
-  /* wind swirl */
   swirl: () => {
     let g = "";
     for ( let k = 0; k < 3; k++ ) {
@@ -147,7 +129,6 @@ export const FX = {
     }
     return svg(g);
   },
-  /* rock fragments */
   rocks: () => {
     const r = rng(3);
     let g = `<ellipse cx="256" cy="380" rx="200" ry="60" fill="#ffffff" filter="url(#g2)" opacity=".35"/>`;
@@ -162,7 +143,6 @@ export const FX = {
     }
     return svg(g);
   },
-  /* light rays burst */
   rays: () => {
     let g = `<circle cx="256" cy="256" r="120" fill="#ffffff" filter="url(#g2)" opacity=".8"/>`;
     for ( let i = 0; i < 16; i++ ) {
@@ -172,7 +152,6 @@ export const FX = {
     return svg(g + `<circle cx="256" cy="256" r="60" fill="#ffffff"/>`, S, S,
       `<radialGradient id="rr" cx="256" cy="256" r="250" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>`);
   },
-  /* dark vortex: light arms around a dark core */
   void: () => {
     let g = `<circle cx="256" cy="256" r="200" fill="#ffffff" filter="url(#g2)" opacity=".35"/>`;
     for ( let k = 0; k < 5; k++ ) {
@@ -186,7 +165,6 @@ export const FX = {
     }
     return svg(g + `<circle cx="256" cy="256" r="74" fill="#000000" opacity=".85" filter="url(#g1)"/>`);
   },
-  /* poison bubbles */
   bubbles: () => {
     const r = rng(9);
     let g = "";
@@ -196,12 +174,10 @@ export const FX = {
     }
     return svg(`<ellipse cx="256" cy="300" rx="190" ry="150" fill="#ffffff" filter="url(#g2)" opacity=".3"/>${g}`);
   },
-  /* arrow pointing right (projectile; Sequencer rotates it towards the target) */
   arrow: () => svg(`<rect x="60" y="250" width="330" height="12" rx="6" fill="#8a5a2b"/>`
     + `<path d="M390,232 L460,256 L390,280 Z" fill="#d9dde3" stroke="#6b7078" stroke-width="3"/>`
     + `<path d="M60,256 L20,226 L90,226 L120,256 L90,286 L20,286 Z" fill="#f2f0ea" stroke="#9a948c" stroke-width="3"/>`
     + `<rect x="0" y="246" width="400" height="20" fill="#ffffff" filter="url(#g)" opacity=".25"/>`),
-  /* healing: plus signs and sparkles rising */
   heal: () => {
     const r = rng(21);
     let g = `<ellipse cx="256" cy="330" rx="180" ry="140" fill="#ffffff" filter="url(#g2)" opacity=".35"/>`;
@@ -213,15 +189,12 @@ export const FX = {
     }
     return svg(g);
   },
-  /* guard shield */
   shield: () => svg(`<path d="M256,40 L440,110 V250 Q440,400 256,480 Q72,400 72,250 V110 Z" fill="#ffffff" fill-opacity=".12" stroke="#ffffff" stroke-width="30" filter="url(#g)" opacity=".7"/>`
     + `<path d="M256,40 L440,110 V250 Q440,400 256,480 Q72,400 72,250 V110 Z" fill="#ffffff" fill-opacity=".18" stroke="#ffffff" stroke-width="12"/>`
     + `<path d="M256,110 L380,155 V250 Q380,350 256,410 Q132,350 132,250 V155 Z" fill="none" stroke="#ffffff" stroke-width="5" opacity=".7"/>`),
-  /* KO skull */
   skull: () => svg(`<path d="M256,70 C150,70 90,145 90,235 C90,300 125,335 160,355 V420 H352 V355 C387,335 422,300 422,235 C422,145 362,70 256,70 Z" fill="#f2efe8" stroke="#ffffff" stroke-width="10"/>`
     + `<ellipse cx="190" cy="250" rx="45" ry="52" fill="#1a1418"/><ellipse cx="322" cy="250" rx="45" ry="52" fill="#1a1418"/>`
     + `<path d="M256,300 L232,345 H280 Z" fill="#1a1418"/><path d="M200,420 V385 M235,420 V385 M277,420 V385 M312,420 V385" stroke="#1a1418" stroke-width="10"/>`),
-  /* turn marker: ornate ring for the acting combatant */
   turn: () => {
     let g = `<ellipse cx="256" cy="256" rx="230" ry="230" fill="none" stroke="#ffffff" stroke-width="26" filter="url(#g)" opacity=".55"/>`
       + `<circle cx="256" cy="256" r="230" fill="none" stroke="#ffffff" stroke-width="8"/>`

@@ -1,13 +1,4 @@
-/**
- * Batalhas FU: battle cards for the table layout. Each combatant's token becomes a card, generated once
- * and reused (file name = hash of what is on it). A token that already shows a card made by the
- * Cartas-editor module is used as it is.
- *
- *   style   colours and ornaments (classica, bioma, pergaminho, obsidiana, realeza, tecno, natureza, arcana)
- *   design  where things go: moldura (framed portrait + name plate), arte (full art + name ribbon),
- *           medalhao (round portrait), arco (arched window, like a tarot card)
- */
-import { MODULE_ID, hash, shade, slug } from "./constants.mjs";
+import { hash, shade, slug } from "./constants.mjs";
 import { canvasToBlob, listFolder, loadImage, rootFolder, uploadBlob } from "./files.mjs";
 
 const CW = 400, CH = 600;
@@ -19,7 +10,6 @@ const BIOME_TONES = {
   caverna: ["#2e2d3a", "#9aa0c0"], pantano: ["#3c4426", "#b7b07a"], ruinas: ["#4a3f5c", "#d6c08a"]
 };
 
-/** Palette of a style for one side. */
 function palette(style, side, biome) {
   const party = side === "party";
   const gem = (p, f) => (party ? p : f);
@@ -60,7 +50,6 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-/** Arched window: a rectangle with a half circle on top. */
 function arch(ctx, x, y, w, h) {
   const r = w / 2;
   ctx.beginPath();
@@ -71,7 +60,6 @@ function arch(ctx, x, y, w, h) {
   ctx.closePath();
 }
 
-/** Draw the portrait covering the current clip path's box (x, y, w, h). */
 async function portrait(ctx, src, x, y, w, h, P, focusY = 0.3) {
   const bg = ctx.createRadialGradient(x + w / 2, y + h * 0.45, 10, x + w / 2, y + h * 0.45, Math.max(w, h) * 0.75);
   bg.addColorStop(0, P.window[0]);
@@ -145,7 +133,6 @@ function gem(ctx, P, x, y, s = 14) {
   ctx.restore();
 }
 
-/** The name, shrunk until it fits `maxW`. */
 function nameText(ctx, P, name, cx, cy, maxW, size = 40) {
   ctx.font = `700 ${size}px ${FONT}`;
   while ( ctx.measureText(name).width > maxW && size > 16 ) {
@@ -170,7 +157,6 @@ function plate(ctx, P, x, y, w, h) {
   ctx.stroke();
 }
 
-/** A ribbon (banner with notched ends) across the card. */
 function ribbon(ctx, P, cx, cy, w, h) {
   const x0 = cx - w / 2, x1 = cx + w / 2, n = h * 0.45;
   ctx.beginPath();
@@ -199,7 +185,6 @@ function ribbon(ctx, P, cx, cy, w, h) {
   ctx.stroke();
 }
 
-/** Corner ornaments of each style. */
 function corners(ctx, P) {
   const c = P.edge;
   const spots = [[26, 26, 1, 1], [CW - 26, 26, -1, 1], [26, CH - 26, 1, -1], [CW - 26, CH - 26, -1, -1]];
@@ -293,7 +278,6 @@ function shadeBottom(ctx, x, y, w, h, k = 0.45, from = 90) {
 }
 
 const DESIGNS = {
-  /* framed portrait, name plate below (v1 look) */
   async moldura(ctx, P, name, src) {
     body(ctx, P);
     const wx = 34, wy = 34, ww = CW - 68, wh = 400;
@@ -313,7 +297,6 @@ const DESIGNS = {
     nameText(ctx, P, name, CW / 2, ny + nh / 2, CW - 90);
     corners(ctx, P);
   },
-  /* the art fills the card, the name on a ribbon at the bottom */
   async arte(ctx, P, name, src) {
     roundRect(ctx, 4, 4, CW - 8, CH - 8, 28);
     ctx.save();
@@ -335,7 +318,6 @@ const DESIGNS = {
     gem(ctx, P, CW / 2, 18, 12);
     corners(ctx, P);
   },
-  /* a round portrait (medallion) and a big name plate */
   async medalhao(ctx, P, name, src) {
     body(ctx, P);
     const cx = CW / 2, cy = 236, r = 150;
@@ -371,7 +353,6 @@ const DESIGNS = {
     nameText(ctx, P, name, CW / 2, ny + nh / 2 - 8, CW - 100, 42);
     corners(ctx, P);
   },
-  /* an arched window, like a tarot card */
   async arco(ctx, P, name, src) {
     body(ctx, P);
     const wx = 46, wy = 70, ww = CW - 92, wh = 400;
@@ -390,7 +371,6 @@ const DESIGNS = {
     ctx.globalAlpha = 0.5;
     ctx.stroke();
     ctx.globalAlpha = 1;
-    /* little stars over the arch */
     ctx.fillStyle = P.edge;
     for ( const [x, y, s] of [[CW / 2, 40, 9], [CW / 2 - 60, 50, 5], [CW / 2 + 60, 50, 5]] ) {
       ctx.beginPath();
@@ -420,19 +400,11 @@ async function drawCard(name, src, side, { style = "classica", design = "moldura
 
 let listing = null;
 
-/**
- * Card image for a combatant (path), or the token's own image when it is already a card.
- * @param {string} name
- * @param {string} src portrait
- * @param {"party"|"foes"} side
- * @param {{style?:string, design?:string, biome?:string}} [look]
- */
 export async function battleCard(name, src, side, look = {}) {
   if ( isCardImage(src) ) return src;
   const style = look.style ?? "classica", design = look.design ?? "moldura";
   const dir = `${rootFolder()}/cartas`;
   const parts = [src, name, side, style, design, style === "bioma" ? look.biome ?? "" : "", "v2"];
-  /* v1 cards (classic look) keep their file names, so they are reused */
   const file = style === "classica" && design === "moldura" ? `${slug(name, "carta")}-${hash([src, name, side, "v1"])}.webp` : `${slug(name, "carta")}-${hash(parts)}.webp`;
   listing ??= await listFolder(dir);
   if ( listing.has(file) ) return `${dir}/${file}`;
@@ -444,7 +416,6 @@ export async function battleCard(name, src, side, look = {}) {
   return path;
 }
 
-/** A small preview of a card look (data URL), for the panel. */
 export async function cardPreview(look, side = "party", src = "icons/svg/mystery-man.svg", name = "Exemplo") {
   const canvas = await drawCard(name, src, side, look);
   const small = document.createElement("canvas");
@@ -459,4 +430,3 @@ export function forgetCardListing() {
 }
 
 export const CARD_RATIO = CH / CW;
-export { MODULE_ID };

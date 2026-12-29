@@ -1,19 +1,3 @@
-/**
- * Batalhas FU: the screen everybody sees when the GM ends a battle.
- *
- *   vitoria   JRPG victory: big title, the party with HP/MP and EXP, the defeated foes, the spoils
- *   derrota   the party fell: a cold, dark screen with the party greyed out
- *   fuga      the party escaped: wind lines, the foes left behind
- *   faixa     a short "Fim da batalha" band, nobody has to click
- *   auto      vitória when every foe is down, derrota when the whole party is down, otherwise the band
- *
- * Two looks, both for any battle: "janelas" (side view: one JRPG window per member, like the field layout)
- * and "cartas" (table: the party's cards are dealt face down and flip). By default the look follows the
- * battle's layout, so a table battle ends with its own cards and a field battle with the windows.
- *
- * The GM builds one plain payload (names, pictures, numbers) and sends it through the socket, so players
- * never read the foes' sheets. The GM's "Continuar" closes it on every screen; then the battle is torn down.
- */
 import {
   BIOMES, ELEMENTS, ENDINGS, ENDING_LOOKS, FRIENDLY, MODULE_ID, SOCKET, bool, escapeHTML, num, pick, str, uid
 } from "./constants.mjs";
@@ -22,10 +6,7 @@ import { combatInfo, combatOfScene, factionOfToken, isFU, portraitOf, statsOf } 
 import { canSeeHud } from "./overlay.mjs";
 import { climateOf } from "./climate.mjs";
 import { BACKS } from "./intro.mjs";
-
-/* ---------------------------------------------------------------------------------------------- */
-/* Options (what the GM picks in "Encerrar a batalha")                                              */
-/* ---------------------------------------------------------------------------------------------- */
+import { ratio, reducedMotion } from "./dom.mjs";
 
 export const DEFAULT_ENDING = {
   kind: "auto", look: "batalha", blitz: false, xp: "", zenit: "", items: "", note: "", apply: false, fanfare: true, wait: true
@@ -59,18 +40,10 @@ export function loadEndingOptions() {
 export function saveEndingOptions(o) {
   try {
     localStorage.setItem(KEY, JSON.stringify(normalizeEnding(o)));
-  } catch ( err ) { /* convenience only */ }
+  } catch ( err ) { }
 }
 
-/**
- * Optional rule Blitz (Livro Básico p. 230): after a battle in which every foe fled or fell, each
- * participant gets 5 EXP minus the rounds already elapsed (won in the 1st round = 5, in the 6th = 0).
- */
 export const blitzXP = round => (round >= 1 ? Math.max(0, Math.min(5, 6 - round)) : 0);
-
-/* ---------------------------------------------------------------------------------------------- */
-/* Payload (GM)                                                                                     */
-/* ---------------------------------------------------------------------------------------------- */
 
 const TITLES = { vitoria: "Vitória!", derrota: "Derrota", fuga: "Fuga!", faixa: "Fim da batalha" };
 
@@ -81,7 +54,6 @@ function defaultSub(kind, foes) {
   return "";
 }
 
-/** Combatants of the battle; without a combat (deleted), the tokens marked by the module. */
 function entriesOf(scene, combat) {
   const info = combatInfo(combat);
   if ( info ) return { info, list: info.combatants };
@@ -111,12 +83,6 @@ function memberOf(c) {
   };
 }
 
-/**
- * Everything the screen shows, as plain data (sent to every client).
- * @param {object} raw     ending options (normalizeEnding)
- * @param {object} where   { scene } (default: the running battle, or the battle scene being viewed)
- * @returns {object|null}  null when there is no battle scene
- */
 export function buildEnding(raw = {}, where = {}) {
   const o = normalizeEnding(raw);
   const state = getBattle();
@@ -165,10 +131,8 @@ export function buildEnding(raw = {}, where = {}) {
   };
 }
 
-/** Add the EXP and the zenit of the screen to the characters' sheets (GM). Returns how many changed. */
 export async function applyRewards(p) {
   const xp = Number(p?.xp) || 0, zenit = Number(p?.zenit) || 0;
-  /* only what the screen shows: the victory and escape screens list the spoils */
   if ( (!xp && !zenit) || !["vitoria", "fuga"].includes(p.kind) ) return 0;
   let changed = 0;
   for ( const m of p.party ) {
@@ -185,33 +149,27 @@ export async function applyRewards(p) {
   return changed;
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Markup                                                                                           */
-/* ---------------------------------------------------------------------------------------------- */
-
-const pct = (v, m) => (m > 0 ? Math.max(0, Math.min(100, (v / m) * 100)) : 0);
 
 function bar(cls, label, r) {
   if ( !r ) return "";
-  return `<div class="bfu-e-bar ${cls}"><span>${label}</span><i style="--to:${pct(r.value, r.max).toFixed(1)}%"></i>`
+  return `<div class="bfu-e-bar ${cls}"><span>${label}</span><i style="--to:${ratio(r.value, r.max).toFixed(3)}"></i>`
     + `<em>${r.value}<small>/${r.max}</small></em></div>`;
 }
 
-/** EXP of a character: the bar fills from the EXP before to the EXP after this battle (10 = one level). */
 function expBar(m, p) {
   const gain = p.kind === "derrota" ? 0 : Number(p.xp) || 0;
   if ( m.exp === null ) return gain ? `<div class="bfu-e-gain">EXP <b data-count="${gain}" data-plus="1">+0</b></div>` : "";
   const after = m.exp + gain;
   const ready = after >= 10;
   return `<div class="bfu-e-bar exp${ready ? " ready" : ""}"><span>EXP</span>`
-    + `<i style="--from:${pct(m.exp, 10).toFixed(1)}%;--to:${pct(after, 10).toFixed(1)}%"></i>`
+    + `<i style="--from:${ratio(m.exp, 10).toFixed(3)};--to:${ratio(after, 10).toFixed(3)}"></i>`
     + `<em>${gain ? `<b data-count="${gain}" data-plus="1">+0</b> ` : ""}${after}<small>/10</small></em></div>`
     + (ready ? `<div class="bfu-e-lv" title="Com 10 EXP ou mais, o personagem sobe 1 nível no fim da sessão.">Nível pronto!</div>` : "");
 }
 
 function chips(m) {
-  const chip = (cls, icon, r) => (r ? `<span class="${cls}"><i class="fa-solid ${icon}"></i>${r.value}<small>/${r.max}</small></span>` : "");
-  return `<div class="bfu-e-chips">${chip("hp", "fa-heart", m.hp)}${chip("mp", "fa-brain", m.mp)}</div>`;
+  const chip = (cls, icon, r) => (r ? `<span class="${cls}"><i class="bfu-ic ${icon}"></i>${r.value}<small>/${r.max}</small></span>` : "");
+  return `<div class="bfu-e-chips">${chip("hp", "bfu-ic-heart", m.hp)}${chip("mp", "bfu-ic-brain", m.mp)}</div>`;
 }
 
 function foesHTML(p) {
@@ -231,7 +189,7 @@ function lootHTML(p) {
   const rows = [];
   if ( p.xp !== null && p.xp !== undefined ) rows.push(`<div class="bfu-e-loot-row exp"><span>EXP</span><b data-count="${p.xp}">0</b></div>`);
   if ( p.zenit ) rows.push(`<div class="bfu-e-loot-row zenit"><span>Zenit</span><b data-count="${p.zenit}">0</b></div>`);
-  const items = p.items.map((t, i) => `<li style="--i:${i}"><i class="fa-solid fa-gem"></i>${escapeHTML(t)}</li>`).join("");
+  const items = p.items.map((t, i) => `<li style="--i:${i}"><i class="bfu-ic bfu-ic-gem"></i>${escapeHTML(t)}</li>`).join("");
   if ( !rows.length && !items ) return "";
   const note = p.blitz ? `<small class="bfu-e-note">EXP pela regra Blitz (Livro Básico p. 230): 5 menos as rodadas já transcorridas.</small>` : "";
   return `<div class="bfu-e-win bfu-e-loot"><h5>Espólios</h5>${rows.join("")}${items ? `<ul>${items}</ul>` : ""}${note}</div>`;
@@ -242,7 +200,6 @@ const bottomHTML = p => {
   return inner ? `<section class="bfu-e-bottom">${inner}</section>` : "";
 };
 
-/** Side-view look: one JRPG window per member. */
 function windowsHTML(p) {
   const members = p.party.map((m, i) => `
     <div class="bfu-e-win bfu-e-member${m.ko ? " ko" : ""}${m.crisis ? " crisis" : ""}" style="--i:${i}">
@@ -256,7 +213,6 @@ function windowsHTML(p) {
   return `<section class="bfu-e-party">${members}</section>${bottomHTML(p)}`;
 }
 
-/** Table look: the party's cards, dealt face down and flipped. */
 function cardsHTML(p) {
   const n = p.party.length;
   const cards = p.party.map((m, i) => {
@@ -283,14 +239,13 @@ function markup(p, { host, preview }) {
     + `${p.sub ? `<small>${escapeHTML(p.sub)}</small>` : ""}${p.meta ? `<em>${escapeHTML(p.meta)}</em>` : ""}</header>`;
   const body = p.look === "cartas" ? cardsHTML(p) : windowsHTML(p);
   const foot = host
-    ? `<button type="button" class="bfu-e-continue" data-e="continue">${preview ? "Fechar a prévia" : "Continuar"} <i class="fa-solid fa-caret-right"></i></button>`
+    ? `<button type="button" class="bfu-e-continue" data-e="continue">${preview ? "Fechar a prévia" : "Continuar"} <i class="bfu-ic bfu-ic-chevron-right"></i></button>`
     : `${p.wait ? `<span class="bfu-e-wait">Aguardando o mestre…</span>` : ""}`
-      + `<button type="button" class="bfu-e-close" data-e="close" title="Fechar só na sua tela"><i class="fa-solid fa-xmark"></i></button>`;
+      + `<button type="button" class="bfu-e-close" data-e="close" title="Fechar só na sua tela" aria-label="Fechar só na sua tela"><i class="bfu-ic bfu-ic-x"></i></button>`;
   return `<div class="bfu-e-veil"></div><div class="bfu-e-rays"></div><div class="bfu-e-fx"></div>`
     + `<div class="bfu-e-stage">${head}<div class="bfu-e-body">${body}</div></div><footer class="bfu-e-foot">${foot}</footer>`;
 }
 
-/** Glitter (victory), ash (defeat) or wind lines (escape). */
 function particles(root, kind) {
   const box = root.querySelector(".bfu-e-fx");
   if ( !box ) return;
@@ -307,9 +262,6 @@ function particles(root, kind) {
   }
 }
 
-const reducedMotion = () => Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
-
-/** Numbers that count up (EXP, zenit). */
 function countUp(root, instant) {
   for ( const el of root.querySelectorAll("[data-count]") ) {
     const target = Number(el.dataset.count) || 0;
@@ -328,16 +280,11 @@ function countUp(root, instant) {
       if ( k < 1 ) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
-    /* background tabs get no animation frames: land on the number anyway */
     setTimeout(() => {
       if ( el.isConnected ) el.textContent = text(target);
     }, 2600);
   }
 }
-
-/* ---------------------------------------------------------------------------------------------- */
-/* Sound: a short synthesized fanfare (no audio files)                                              */
-/* ---------------------------------------------------------------------------------------------- */
 
 let audioCtx = null;
 function interfaceVolume() {
@@ -402,7 +349,6 @@ export function fanfare(kind) {
     out.connect(lp).connect(ctx.destination);
     const t0 = ctx.currentTime + 0.06;
     if ( kind === "vitoria" ) {
-      /* a quick run up the scale, a second run, then a held major chord with a shimmer on top */
       const run = [[72, 0, 0.1], [74, 0.1, 0.1], [76, 0.2, 0.1], [79, 0.3, 0.24], [77, 0.58, 0.1], [79, 0.68, 0.1], [81, 0.78, 0.1], [84, 0.9, 1.25]];
       for ( const [n, s, d] of run ) {
         tone(ctx, out, { f: hz(n), t: t0 + s, d, type: "square", g: 0.11 });
@@ -428,17 +374,14 @@ export function fanfare(kind) {
   }
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Show / close                                                                                     */
-/* ---------------------------------------------------------------------------------------------- */
-
 let current = null;
 
-/** Close the screen (all screens when id is null, else only that one). */
 export function closeEnding(id = null, instant = false) {
   if ( !current || (id && current.id !== id) ) return;
-  const { root, resolve, timers } = current;
+  const { root, resolve, timers, onKey, back } = current;
   current = null;
+  window.removeEventListener("keydown", onKey, true);
+  if ( root.contains(document.activeElement) && back?.isConnected ) back.focus({ preventScroll: true });
   timers.forEach(clearTimeout);
   if ( instant || reducedMotion() ) {
     root.remove();
@@ -452,12 +395,6 @@ export function closeEnding(id = null, instant = false) {
     });
 }
 
-/**
- * Draw the screen on this client.
- * @param {object} p       payload from buildEnding
- * @param {object} opts    host: the GM who ended the battle (has "Continuar"); preview: only on this screen
- * @returns {Promise<void>} resolves when the screen is gone
- */
 export function showEnding(p, { host = false, preview = false } = {}) {
   if ( !p || p.kind === "nenhuma" ) return Promise.resolve();
   if ( !host && !canSeeHud() ) return Promise.resolve();
@@ -476,19 +413,31 @@ export function showEnding(p, { host = false, preview = false } = {}) {
   if ( p.fanfare ) fanfare(p.kind);
   return new Promise(resolve => {
     const timers = [];
-    current = { id: p.id, root, resolve, timers };
+    const dialog = p.kind !== "faixa";
+    const onKey = ev => {
+      if ( ev.key !== "Escape" || !dialog ) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeEnding(p.id);
+    };
+    current = { id: p.id, root, resolve, timers, onKey, back: document.activeElement };
+    window.addEventListener("keydown", onKey, true);
+    if ( dialog ) {
+      root.setAttribute("role", "dialog");
+      root.setAttribute("aria-modal", "true");
+      root.setAttribute("aria-label", p.title ?? "Fim da batalha");
+      if ( host || !document.activeElement?.matches("input, textarea, [contenteditable=true], prose-mirror") ) root.querySelector("[data-e]")?.focus({ preventScroll: true });
+    }
     root.addEventListener("click", ev => {
       const b = ev.target.closest("[data-e]");
       if ( b ) closeEnding(p.id);
     });
-    /* the band and the "do not wait" screens close by themselves; players also have a last-resort timer */
     if ( p.kind === "faixa" ) timers.push(setTimeout(() => closeEnding(p.id), 2700));
     else if ( !p.wait ) timers.push(setTimeout(() => closeEnding(p.id), host ? 12000 : 12500));
     else if ( !host ) timers.push(setTimeout(() => closeEnding(p.id), 10 * 60 * 1000));
   });
 }
 
-/** GM: show the screen on every client and wait until it is closed ("Continuar", band, or timer). */
 export async function playEndingForAll(p) {
   if ( !p || p.kind === "nenhuma" ) return;
   game.socket?.emit(SOCKET, { scope: "ending", action: "show", from: game.user.id, payload: p });
@@ -496,14 +445,12 @@ export async function playEndingForAll(p) {
   game.socket?.emit(SOCKET, { scope: "ending", action: "close", from: game.user.id, id: p.id });
 }
 
-/** Socket messages (only a GM's are obeyed). */
 export function receiveEnding(msg) {
   if ( !game.users?.get(msg?.from)?.isGM ) return;
   if ( msg.action === "show" && msg.payload ) showEnding(msg.payload, { host: false });
   else if ( msg.action === "close" ) closeEnding(msg.id ?? null);
 }
 
-/** GM: the screen only on this client, to try the options. */
 export function previewEnding(raw) {
   const p = buildEnding(raw);
   if ( !p ) return null;

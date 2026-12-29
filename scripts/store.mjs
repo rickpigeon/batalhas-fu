@@ -1,10 +1,3 @@
-/**
- * Batalhas FU: settings and the state of the current battle.
- *
- * World (only the GM writes): batalha (the running battle), fundos (custom backgrounds per layout/biome),
- * cacheFundos (generated backgrounds already uploaded), plus the options shown in Configure Settings.
- * Client: ambiente (biome particles on this screen).
- */
 import {
   ARRANGEMENTS, BIOMES, CARD_DESIGNS, CARD_MODES, CARD_STYLES, COUNTER_POS, INTROS, LAYOUTS, MATS, MODULE_ID, TABLES, TIMES, TURN_MODES, bool, num, pick, str
 } from "./constants.mjs";
@@ -16,7 +9,6 @@ export function registerSettings() {
   hidden("fundos", { campo: {}, mesa: {} });
   hidden("cacheFundos", {});
   game.settings.register(MODULE_ID, "favFundos", { scope: "world", config: false, type: Array, default: [] });
-  /* tags of the library images: { at: time of the last change, map: { "fundos/bfu-001.jpg": ["floresta", ...] } } */
   hidden("tagsFundos", { at: 0, map: {} });
 
   game.settings.register(MODULE_ID, "hudJogadores", {
@@ -88,10 +80,6 @@ export function setting(key, fallback = null) {
   }
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Setup of a battle (what the GM picks in the panel)                                               */
-/* ---------------------------------------------------------------------------------------------- */
-
 export const DEFAULT_SETUP = {
   layout: "campo",
   biome: "planicie",
@@ -122,7 +110,6 @@ export const DEFAULT_SETUP = {
   props: true
 };
 
-/** Which counters and labels go on the table cards. */
 export function normalizeCardInfo(raw) {
   const o = raw && typeof raw === "object" ? raw : {};
   return { name: bool(o.name, true), hp: bool(o.hp, true), mp: bool(o.mp, true), ip: bool(o.ip, true), status: bool(o.status, true) };
@@ -172,12 +159,8 @@ export function loadLastSetup() {
 export function saveLastSetup(setup) {
   try {
     localStorage.setItem(LAST_KEY, JSON.stringify(setup));
-  } catch ( err ) { /* convenience only */ }
+  } catch ( err ) { }
 }
-
-/* ---------------------------------------------------------------------------------------------- */
-/* Running battle                                                                                   */
-/* ---------------------------------------------------------------------------------------------- */
 
 export function getBattle() {
   const b = setting("batalha", { active: false }) ?? {};
@@ -197,7 +180,6 @@ export async function setBattle(state) {
   await game.settings.set(MODULE_ID, "batalha", state ?? { active: false });
 }
 
-/** Battle flags stored on a scene made by the module ({ layout, biome, ... }), or null. */
 export function battleFlags(scene) {
   return scene?.getFlag?.(MODULE_ID, "battle") ?? scene?.flags?.[MODULE_ID]?.battle ?? null;
 }
@@ -205,10 +187,6 @@ export function battleFlags(scene) {
 export function isBattleScene(scene) {
   return Boolean(battleFlags(scene));
 }
-
-/* ---------------------------------------------------------------------------------------------- */
-/* Backgrounds                                                                                      */
-/* ---------------------------------------------------------------------------------------------- */
 
 export function customBackground(layout, biome) {
   const all = setting("fundos", { campo: {}, mesa: {} }) ?? {};

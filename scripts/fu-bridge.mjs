@@ -1,16 +1,3 @@
-/**
- * Batalhas FU: from Fabula Ultima system events to animations.
- *
- * The system dispatches its events on the client that acted (FUHooks, projectfu v4):
- *   projectfu.events.attack / spell / skill / item / gain / crisis / defeat   (Foundry Hooks)
- *   projectfu.events.damage                                                    (the system's AsyncHooks)
- * crisis fires when entering AND leaving crisis; defeat fires on KO AND on coming back from KO, so both
- * read the HP to know which one happened.
- *
- * Routing: the client where the event happened plays the visuals (Sequencer syncs them, the DOM version is
- * broadcast); the active GM writes the token reactions (Token Magic). The GM's HP watcher covers changes
- * without a system event (edits on the sheet, other modules).
- */
 import { MODULE_ID, SOCKET, isActiveGM } from "./constants.mjs";
 import { isBattleScene, setting } from "./store.mjs";
 import { React, applyReactions, playVisuals } from "./fx.mjs";
@@ -38,7 +25,6 @@ function allowedHere(uuid) {
   return Boolean(sceneId && isBattleScene(game.scenes?.get(sceneId)));
 }
 
-/** Route an event: visuals here, reactions by the active GM. */
 export function sendEvent(e) {
   const probe = e.source ?? e.targets?.[0];
   if ( !probe ) return;
@@ -120,7 +106,6 @@ export function listenSystem() {
   hookDamage();
 }
 
-/** The damage event goes through the system's own AsyncHooks registry (same module instance). */
 async function hookDamage() {
   try {
     const url = new URL("systems/projectfu/module/helpers/async-hooks.mjs", document.baseURI).href;
@@ -148,14 +133,9 @@ async function hookDamage() {
 let damageHooked = false;
 export const damageHookActive = () => damageHooked;
 
-/* ---------------------------------------------------------------------------------------------- */
-/* HP/MP watcher (active GM)                                                                        */
-/* ---------------------------------------------------------------------------------------------- */
+const covered = new Map();
+const seen = new Map();
 
-const covered = new Map(); /* token uuid -> time of the last damage/gain event */
-const seen = new Map(); /* token id -> { hp, mp, crisis, ko } */
-
-/** Damage/gain events already animate their numbers: the HP watcher skips those tokens for a moment. */
 export function markCovered(e) {
   if ( e?.kind !== "damage" && e?.kind !== "gain" ) return;
   for ( const t of e.targets ?? [] ) covered.set(t, Date.now());

@@ -1,11 +1,3 @@
-/**
- * Batalhas FU: reading the Fabula Ultima system (projectfu, v4.x for Foundry v13).
- *
- * Actor data: system.resources.hp/mp/ip/fp {value, max}. Crisis = HP at or below half.
- * Combat (FUCombat): getCurrentTurn() -> "friendly"|"hostile" (the faction whose turn it is),
- * combatant -> the combatant acting now (or null), countTurnsLeft() -> {id: n}, startTurn/endTurn(c),
- * combatant.faction / totalTurns / isDefeated. Everything falls back to core Combat when the system differs.
- */
 import { FRIENDLY, HOSTILE, MODULE_ID, SYSTEM_ID } from "./constants.mjs";
 
 export const isFU = () => game.system?.id === SYSTEM_ID;
@@ -17,7 +9,6 @@ const res = (r, key) => {
   return Number.isFinite(value) ? { value, max: Number.isFinite(max) ? max : value } : null;
 };
 
-/** HP/MP/IP of an actor (or a token's bar values when the system is not Fabula Ultima). */
 export function statsOf(actor, tokenDoc = null) {
   const r = actor?.system?.resources;
   let hp = res(r, "hp"), mp = res(r, "mp");
@@ -33,7 +24,6 @@ export function statsOf(actor, tokenDoc = null) {
   return { hp, mp, ip, crisis, ko };
 }
 
-/** Status effect icons of an actor: [{ id, name, img }]. */
 export function statusIcons(actor) {
   const ids = actor?.statuses ? Array.from(actor.statuses) : [];
   const defs = CONFIG.statusEffects ?? [];
@@ -49,7 +39,6 @@ export function portraitOf(actor, tokenDoc) {
   return tokenDoc?.texture?.src ?? img ?? "icons/svg/mystery-man.svg";
 }
 
-/** "friendly" for the party, "hostile" for everybody else (same rule as FUCombatant#faction). */
 export function factionOfToken(tokenDoc) {
   const side = tokenDoc?.getFlag?.(MODULE_ID, "side") ?? tokenDoc?.flags?.[MODULE_ID]?.side;
   if ( side === "party" ) return FRIENDLY;
@@ -57,17 +46,12 @@ export function factionOfToken(tokenDoc) {
   return tokenDoc?.disposition === (CONST?.TOKEN_DISPOSITIONS?.FRIENDLY ?? 1) ? FRIENDLY : HOSTILE;
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* Combat                                                                                           */
-/* ---------------------------------------------------------------------------------------------- */
-
 export function combatOfScene(scene) {
   if ( !scene ) return null;
   const list = game.combats?.contents ?? Array.from(game.combats ?? []);
   return list.find(c => c.scene?.id === scene.id && c.active) ?? list.find(c => c.scene?.id === scene.id) ?? null;
 }
 
-/** A plain snapshot of the combat for the HUD. */
 export function combatInfo(combat) {
   if ( !combat ) return null;
   const fu = typeof combat.getCurrentTurn === "function";
@@ -92,14 +76,13 @@ export function combatInfo(combat) {
       left: Math.max(0, left)
     };
   });
-  /* the side whose turn it is: the acting combatant's side, else the system's flag, else the system's guess */
   const actingEntry = acting ? list.find(x => x.id === acting.id) : null;
   let faction = actingEntry?.faction ?? null;
   if ( !faction && fu ) faction = combat.getCurrentTurn() ?? null;
   if ( !faction && fu && combat.started && typeof combat.determineNextTurn === "function" ) {
     try {
       faction = combat.determineNextTurn() ?? null;
-    } catch ( err ) { /* system internals changed */ }
+    } catch ( err ) { }
   }
   const outOfTurns = combat.started && list.filter(x => !x.defeated).every(x => x.left <= 0);
   return {

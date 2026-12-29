@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.5.0
+
+- Ícones novos no painel, na barra de turnos, na janela de turnos, no clima e nas cartas, num conjunto só.
+- **Combatente oculto:** o nome dele não aparece mais para os jogadores na barra de turnos.
+- **Clima e mana:** uma mudança feita logo antes de fechar a janela é salva.
+- **Prévia do fundo:** com *Biblioteca* e nenhuma imagem escolhida, a prévia diz o que falta em vez de mostrar uma imagem quebrada.
+- **Teclado:** a galeria e a tela de encerramento abrem com o foco dentro, fecham com Esc e devolvem o foco. O painel não perde o foco quando a batalha muda.
+- **Mais leve:** a barra e os painéis só são redesenhados quando algo muda, e as barras de PV e PM são animadas sem refazer o layout.
+- "Reduzir movimento" do sistema vale para aberturas, faixas, efeitos e tela de encerramento.
+- O registro de eventos mostra as afinidades em português.
+- O ícone de crise não sai mais cortado em nomes longos.
+- Pedidos de turno vindos de outro computador em nome do mestre são recusados.
+
 ## 1.4.0
 
 Turnos pelos jogadores:
